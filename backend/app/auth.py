@@ -35,6 +35,9 @@ class OperatorAuthMiddleware:
         if len(headers) == 1:
             # Admin checked first so a token configured for both roles stays admin.
             role = "admin" if _matches(headers[0], admin_token) else "user" if _matches(headers[0], user_token) else None
+        elif not headers and os.environ.get("AETHERGUARD_PUBLIC_REFUNDS") == "true":
+            # Opt-in: visitors with no password get the refund-only user role; a wrong password never does.
+            role = "user"
 
         if not admin_token:
             status, body = 503, b'{"detail":"Operator token is not configured"}'

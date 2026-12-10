@@ -11,5 +11,7 @@ services:
         value: admin
       - key: AETHERGUARD_USER_TOKEN
         value: user
+      - key: AETHERGUARD_PUBLIC_REFUNDS
+        value: "true"
       - key: GEMINI_API_KEY
         sync: false

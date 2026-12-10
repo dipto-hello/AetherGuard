@@ -67,3 +67,36 @@ class AuthMiddlewareTests(unittest.TestCase):
         # Unset user token never matches an empty bearer.
         with patch.dict(os.environ, {"AETHERGUARD_OPERATOR_TOKEN": "admin-t"}, clear=True):
             self.assertEqual(asyncio.run(request("GET", "/api/me", ""))[0], 401)
+
+    def test_public_refunds_grants_user_role_without_header(self):
+        from app.auth import OperatorAuthMiddleware
+
+        async def endpoint(scope, receive, send):
+            await send({"type": "http.response.start", "status": 200, "headers": []})
+            await send({"type": "http.response.body", "body": b"ok"})
+
+        async def request(method, path, headers=()):
+            messages = []
+            async def send(message):
+                messages.append(message)
+            async def receive():
+                return {"type": "http.request", "body": b"", "more_body": False}
+            scope = {"type": "http", "method": method, "path": path,
+                     "headers": [(b"authorization", h.encode()) for h in headers]}
+            await OperatorAuthMiddleware(endpoint)(scope, receive, send)
+            return messages[0]["status"], messages[-1]["body"]
+
+        base = {"AETHERGUARD_OPERATOR_TOKEN": "admin-t", "AETHERGUARD_USER_TOKEN": "user-t"}
+        with patch.dict(os.environ, {**base, "AETHERGUARD_PUBLIC_REFUNDS": "true"}, clear=True):
+            self.assertEqual(asyncio.run(request("GET", "/api/me")), (200, b'{"role": "user"}'))
+            self.assertEqual(asyncio.run(request("POST", "/api/agent/process-ticket"))[0], 200)
+            self.assertEqual(asyncio.run(request("GET", "/api/governance/audit-logs"))[0], 403)
+            self.assertEqual(asyncio.run(request("GET", "/api/me", ["Bearer wrong"]))[0], 401)
+            self.assertEqual(asyncio.run(request("GET", "/api/me", [""]))[0], 401)
+            self.assertEqual(asyncio.run(request("GET", "/api/me", ["Bearer user-t", "Bearer user-t"]))[0], 401)
+            self.assertEqual(asyncio.run(request("GET", "/api/me", ["Bearer admin-t"])), (200, b'{"role": "admin"}'))
+        for setting in ({"AETHERGUARD_PUBLIC_REFUNDS": "TRUE"}, {}):
+            with patch.dict(os.environ, {**base, **setting}, clear=True):
+                self.assertEqual(asyncio.run(request("GET", "/api/me"))[0], 401)
+        with patch.dict(os.environ, {"AETHERGUARD_PUBLIC_REFUNDS": "true"}, clear=True):
+            self.assertEqual(asyncio.run(request("GET", "/api/me"))[0], 503)

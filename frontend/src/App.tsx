@@ -26,7 +26,10 @@ import { SandboxViewer } from './components/SandboxViewer';
 import { EvaluationMatrix } from './components/EvaluationMatrix';
 import { MyRequests } from './components/MyRequests';
 import { loadMyRequests, saveMyRequests, type MyRequest } from './myRequests';
+import { orderFromLink, productFromLink } from './orderLink';
 import { AlertCircle, RefreshCw, KeyRound, ShieldCheck } from 'lucide-react';
+
+const isAdminPage = () => window.location.hash === '#admin';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<string>('approvals');
@@ -43,6 +46,26 @@ export function App() {
   const [tokenInput, setTokenInput] = useState('');
   const [role, setRole] = useState<'admin' | 'user' | null>(null);
   const isAdmin = role === 'admin';
+  // True when the server lets visitors without a password use the refund form.
+  const [publicRefunds, setPublicRefunds] = useState(false);
+  useEffect(() => {
+    let active = true;
+    fetchRole().then((probed) => {
+      if (!active || probed !== 'user') return;
+      setPublicRefunds(true);
+      // Never replace a role someone signed in with while this check was running.
+      if (!isAdminPage()) setRole((current) => current ?? 'user');
+    }).catch(() => { /* Password required: stay on the sign-in page. */ });
+    return () => { active = false; };
+  }, []);
+  // #admin is the staff page: it always asks for the admin password; leaving it returns to the refund form.
+  useEffect(() => {
+    const onHashChange = () => setRole((current) => isAdminPage()
+      ? (current === 'admin' ? current : null)
+      : (current ?? (publicRefunds ? 'user' : null)));
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [publicRefunds]);
   const [isConnecting, setIsConnecting] = useState(false);
   const [connectError, setConnectError] = useState<string | null>(null);
   const [unknownAttempt, setUnknownAttemptState] = useState<string | null>(() => {
@@ -154,8 +177,12 @@ export function App() {
 
   const handleDisconnect = () => {
     setOperatorToken('');
-    setRole(null);
+    setRefunds([]);
+    setPendingActions([]);
+    setLogs([]);
     setActiveTab('approvals');
+    // Staff on the admin page return to its sign-in; elsewhere a public panel falls back to the refund form.
+    setRole(publicRefunds && !isAdminPage() ? 'user' : null);
   };
 
   // Login view when not authenticated
@@ -191,7 +218,7 @@ export function App() {
             </div>
             <div>
               <h1 className="text-lg font-bold text-slate-900">AetherGuard</h1>
-              <p className="text-sm text-slate-500">Refund review</p>
+              <p className="text-sm text-slate-500">Admin sign in</p>
             </div>
           </div>
 
@@ -200,7 +227,7 @@ export function App() {
               Password
             </label>
             <p className="text-sm text-slate-500 leading-relaxed">
-              Admin password: <span className="font-mono font-semibold text-slate-800">admin</span> · User password: <span className="font-mono font-semibold text-slate-800">user</span>
+              Admin password: <span className="font-mono font-semibold text-slate-800">admin</span>
             </p>
             <input
               id="operator-token"
@@ -250,7 +277,7 @@ export function App() {
         pendingCount={pendingActions.length}
         onReset={handleReset}
         isResetting={isResetting}
-        onChangeToken={handleDisconnect}
+        onChangeToken={isAdmin || !publicRefunds ? handleDisconnect : undefined}
         isAdmin={isAdmin}
       />
 
@@ -286,6 +313,8 @@ export function App() {
                 setUnknownAttempt={setUnknownAttempt}
                 orders={orders}
                 policy={policy}
+                linkedOrderId={orderFromLink(window.location.search, orders)}
+                linkedProduct={productFromLink(window.location.search)}
                 onRequestRecorded={(request) => setMyRequests((current) => [request, ...current])}
               />
             )}

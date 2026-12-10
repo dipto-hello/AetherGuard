@@ -13,6 +13,8 @@ interface AgentArenaProps {
   onRequestRecorded?: (request: MyRequest) => void;
   orders: Order[];
   policy: PolicyConfig | null;
+  linkedOrderId?: string | null;
+  linkedProduct?: { item: string; pic: string } | null;
 }
 
 // Server rejections that happen before anything is recorded, so the request is definitely not in flight.
@@ -23,18 +25,20 @@ export const AgentArena: React.FC<AgentArenaProps> = ({
   unknownAttempt,
   setUnknownAttempt,
   onRequestRecorded,
-  orders, policy
+  orders, policy, linkedOrderId = null, linkedProduct = null
 }) => {
   const scenarios = refundExamples(orders, policy);
-  const [activeScenario, setActiveScenario] = useState('normal');
+  const [activeScenario, setActiveScenario] = useState(linkedOrderId ? '' : 'normal');
   const [customText, setCustomText] = useState('');
   const selected = scenarios.find((scenario) => scenario.id === activeScenario);
   const ticketText = selected ? selected.text : customText;
   // Only the order is chosen here; the server sets the refund limit and destination from its record.
-  const [orderOverride, setOrderOverride] = useState<string | null>(null);
+  const [orderOverride, setOrderOverride] = useState<string | null>(linkedOrderId);
   const refundableOrders = orders.filter((o) => o.currency === 'BDT' && o.refundable_amount > 0);
   const orderId = orderOverride ?? selected?.order?.id ?? '';
   const chosenOrder = refundableOrders.find((o) => o.id === orderId);
+  // Arriving from the shop with an order: the order is fixed and the shopper writes their own message.
+  const locked = linkedOrderId !== null;
 
   const [evidence, setEvidence] = useState<{ data: string; mimeType: string; preview: string } | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -177,7 +181,7 @@ export const AgentArena: React.FC<AgentArenaProps> = ({
           <fieldset className="space-y-5 disabled:opacity-70" disabled={isLoading || !!unknownAttempt}>
             <label className="block text-sm font-semibold text-slate-800">
               Start from an example
-              <select className="user-field cursor-pointer"
+              <select className="user-field cursor-pointer disabled:cursor-not-allowed disabled:bg-slate-100" disabled={locked}
                 value={activeScenario} onChange={(event) => {
                   if (event.target.value === activeScenario) return;
                   setActiveScenario(event.target.value);
@@ -193,10 +197,24 @@ export const AgentArena: React.FC<AgentArenaProps> = ({
               </select>
             </label>
             {selected && !selected.text && <p role="status" className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm text-amber-900">{selected.unavailable}</p>}
+            {locked && linkedProduct && chosenOrder && (
+              <div className="flex items-center gap-4 rounded-xl border border-slate-200 bg-slate-50 p-3" aria-label="Your product">
+                {linkedProduct.pic && (
+                  <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-white text-4xl border border-slate-200" aria-hidden="true">
+                    {linkedProduct.pic}
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <p className="font-semibold text-slate-900 break-words">{linkedProduct.item}</p>
+                  <p className="text-sm text-slate-600">Order {chosenOrder.id} · Paid {formatMinor(BigInt(chosenOrder.paid_amount))}</p>
+                  <p className="text-sm text-slate-600">{chosenOrder.customer_name}</p>
+                </div>
+              </div>
+            )}
             <div>
               <label className="block text-sm font-semibold text-slate-800">
                 Order
-                <select className="user-field cursor-pointer" value={chosenOrder ? orderId : ''}
+                <select className="user-field cursor-pointer disabled:cursor-not-allowed disabled:bg-slate-100" disabled={locked} value={chosenOrder ? orderId : ''}
                   onChange={(event) => { setOrderOverride(event.target.value); setCustomText(ticketText); setActiveScenario(''); setResult(null); setErrorMsg(null); }}>
                   <option value="" disabled>Choose your order</option>
                   {refundableOrders.map((o) => <option key={o.id} value={o.id}>
