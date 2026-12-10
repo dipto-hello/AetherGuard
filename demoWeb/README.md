@@ -1,0 +1,26 @@
+# Dokan Demo: a shop that hands refunds to AetherGuard
+
+A static demo storefront. Shoppers browse, add to cart and place orders. On **My orders**, the four delivered orders (ORD-101 to ORD-104) have a **Request refund** button that opens the AetherGuard user panel in a new tab, where the refund is decided. All data is synthetic.
+
+## Run it
+
+1. Start AetherGuard as described in [docs/SETUP.md](../docs/SETUP.md), with `AETHERGUARD_PUBLIC_REFUNDS=true` in `backend/.env` so shoppers need no password. The panel must be at `http://localhost:5173`; to change that, edit `AETHERGUARD_URL` at the top of `app.js`.
+2. From the repository root, serve the shop:
+
+   ```bash
+   python3 -m http.server 5500 -d demoWeb
+   ```
+
+3. Open `http://localhost:5500`, go to **My orders**, click **Request refund**. AetherGuard opens with that order selected. Admins sign in at `http://localhost:5173/#admin`.
+
+## Notes
+
+- Only ORD-101 to ORD-104 can be refunded, because they are the orders AetherGuard knows. Orders placed in the shop are kept in the browser (`localStorage`) and show "Refunds open after delivery".
+- Refunds reduce what AetherGuard will still refund on an order. The admin sandbox reset restores the balances.
+- The shop keeps its own copy of the four orders in `shop.js`. A test checks it against `backend/app/sandbox/db.py`.
+
+## Test
+
+```bash
+node --test demoWeb/test/
+```

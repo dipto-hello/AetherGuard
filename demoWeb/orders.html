@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My orders · Dokan Demo</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-page="orders">
+  <header class="top">
+    <a class="brand" href="index.html">🛍️ Dokan Demo</a>
+    <nav aria-label="Main">
+      <a href="index.html">Shop</a>
+      <a href="cart.html">Cart <span id="cart-count"></span></a>
+      <a href="orders.html" aria-current="page">My orders</a>
+    </nav>
+  </header>
+  <main>
+    <h1>My orders</h1>
+    <section class="card intro">
+      <h2>Something wrong with an order?</h2>
+      <ol>
+        <li>Click <strong>Request refund</strong> on a delivered order. AetherGuard, our refund desk, opens in a new tab.</li>
+        <li>AetherGuard opens with your order already selected.</li>
+        <li>Tell us what went wrong.</li>
+      </ol>
+    </section>
+    <div id="orders" class="list"></div>
+  </main>
+  <footer>Demo store with synthetic data. Refunds are reviewed by AetherGuard.</footer>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

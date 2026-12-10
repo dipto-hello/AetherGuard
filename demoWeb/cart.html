@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cart · Dokan Demo</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-page="cart">
+  <header class="top">
+    <a class="brand" href="index.html">🛍️ Dokan Demo</a>
+    <nav aria-label="Main">
+      <a href="index.html">Shop</a>
+      <a href="cart.html" aria-current="page">Cart <span id="cart-count"></span></a>
+      <a href="orders.html">My orders</a>
+    </nav>
+  </header>
+  <main>
+    <h1>Your cart</h1>
+    <section class="card" aria-label="Cart items">
+      <div id="cart-lines"></div>
+      <p class="total">Total <strong id="cart-total">৳0</strong></p>
+    </section>
+    <form id="checkout" class="card form" novalidate>
+      <h2>Checkout</h2>
+      <label for="name">Your name</label>
+      <input id="name" name="name" autocomplete="name" required>
+      <label for="payment">Payment method</label>
+      <select id="payment" name="payment" required><option value="">Choose a payment method</option></select>
+      <p id="checkout-error" class="error" role="alert"></p>
+      <button class="button" type="submit">Place order</button>
+    </form>
+  </main>
+  <footer>Demo store with synthetic data. Refunds are reviewed by AetherGuard.</footer>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

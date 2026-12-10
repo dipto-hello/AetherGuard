@@ -96,6 +96,7 @@ Open `http://localhost:5173` and enter the local operator token. API documentati
 | --- | --- |
 | `AETHERGUARD_OPERATOR_TOKEN` | Admin password. Required for protected HTTP routes. |
 | `AETHERGUARD_USER_TOKEN` | Optional user-panel password. It can only request refunds: list orders, read rules, process a ticket for a chosen order, and look up an action. It cannot create or supply a task scope; the server builds one from the order record (original destination, remaining refundable balance, BDT, one-hour expiry). Every other route returns 403. |
+| `AETHERGUARD_PUBLIC_REFUNDS` | Optional. When exactly `true`, requests with no password get the same user role, so shoppers (for example from `demoWeb/`) reach the refund form directly and only staff sign in. A wrong password is still refused. Off by default. |
 | `GEMINI_API_KEY` | Required for the AI claim judge and live ticket proposals. The rule tests and order controls work without it. |
 | `AETHERGUARD_DB_PATH` | Optional SQLite path. Defaults to `backend/data/sandbox.db`. |
 | `AETHERGUARD_AUTHENTICATED_OPERATOR` | Trusted caller identity supplied by the launcher for a stdio MCP session. |
