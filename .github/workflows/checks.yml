@@ -23,7 +23,7 @@ jobs:
           npm run lint
           npm run build
       - name: Check demo shop
-        run: node --test demoWeb/test/
+        run: node --test demoWeb/test/*.test.mjs
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'

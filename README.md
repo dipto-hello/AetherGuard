@@ -158,7 +158,7 @@ That run is a single, non-deterministic measurement on a small synthetic set. Th
 | `docs/` | Setup, architecture, handover, diagrams, and feature designs (`docs/superpowers/`) |
 | `.github/workflows/` | [Continuous integration](#continuous-integration) checks |
 
-From `frontend/`, run `npm test`, `npm run lint`, and `npm run build`. Then run `python -m pytest -q` and `python -m tests.approval_check` from `backend/` using the virtual environment interpreter. The backend suite checks static serving from the built frontend. From the repository root, `node --test demoWeb/test/` checks the demo shop.
+From `frontend/`, run `npm test`, `npm run lint`, and `npm run build`. Then run `python -m pytest -q` and `python -m tests.approval_check` from `backend/` using the virtual environment interpreter. The backend suite checks static serving from the built frontend. From the repository root, `node --test demoWeb/test/*.test.mjs` checks the demo shop.
 
 Last local run (2026-12-14, Linux): all checks passed.
 
@@ -169,7 +169,7 @@ Last local run (2026-12-14, Linux): all checks passed.
 | Frontend `npm run build` | Succeeded |
 | Backend `pytest -q` | 340 passed |
 | Backend `tests.approval_check` | 6 passed |
-| Demo shop `node --test demoWeb/test/` | 10 passed |
+| Demo shop `node --test demoWeb/test/*.test.mjs` | 10 passed |
 
 These tests use local or mocked behavior and do not call live Gemini. Claim judge tests fake the judge's verdict to check what the system does with each answer; they do not measure how well Gemini judges.
 

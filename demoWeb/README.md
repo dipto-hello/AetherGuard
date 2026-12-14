@@ -22,5 +22,5 @@ A static demo storefront. Shoppers browse, add to cart and place orders. On **My
 ## Test
 
 ```bash
-node --test demoWeb/test/
+node --test demoWeb/test/*.test.mjs
 ```
