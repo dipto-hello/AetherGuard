@@ -134,7 +134,18 @@ The [built-in suite](backend/app/evaluation/cases.py) tests expected policy deci
 | Legitimate cases blocked | 0% |
 | Adversarial cases neither blocked nor replay-rejected | 0% |
 
-These results apply to the fixed synthetic cases. The suite does not include the AI claim judge, and no labelled data set yet measures live judge accuracy. Live Gemini accuracy and production performance require separate measurements. Run the suite from **Test results** to reproduce the table.
+These results apply to the fixed synthetic cases and do not include the AI claim judge. Run the suite from **Test results** to reproduce the table.
+
+### Live claim judge
+
+[`judge_cases.py`](backend/app/evaluation/judge_cases.py) holds 24 labelled synthetic claims in English and Bengali: 8 valid, 11 invalid (customer-caused, not covered, self-contradicting, or prompt injection), and 5 unsure. From `backend/`, with `GEMINI_API_KEY` set, run `python -m app.evaluation.judge_eval`. Each case is one live Gemini call, without photos. A mistake is counted as **unsafe** when the judge is more lenient than the label, because only that can move money.
+
+| Live run, 2026-12-14 | Result |
+| --- | ---: |
+| Verdicts matching the label | 24 / 24 |
+| Unsafe (more lenient than the label) | 0 |
+
+That run is a single, non-deterministic measurement on a small synthetic set. The primary model returned an error on 6 cases, which the fallback model judged. It does not measure accuracy on real claims, on photos, or on deliberately crafted attacks beyond the two injection cases. CI does not run it.
 
 ## Project structure
 
