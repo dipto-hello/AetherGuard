@@ -187,6 +187,10 @@ class SupportAgent:
             )
             contents = [prompt]
             if evidence:
+                contents[0] += ("\nA photo of the problem is attached. Use 'valid' only if it clearly shows the problem the "
+                                "customer describes on the kind of product they name. If it shows no problem, a different "
+                                "product or problem, or looks like a stock, edited or unrelated image, use 'invalid'. If it "
+                                "is too unclear to tell, use 'unsure'.")
                 contents.append(types.Part.from_bytes(data=evidence[0], mime_type=evidence[1]))
             client = genai.Client(
                 api_key=api_key or self.api_key,

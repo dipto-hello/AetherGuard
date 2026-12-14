@@ -105,6 +105,9 @@ async def process_ticket_endpoint(req: ProcessTicketRequest, request: Request):
         task_scope = None
         repeat_claim = False
         if getattr(request.state, "role", None) == "user":
+            # Checked before anything is recorded: the judge needs message and photo together.
+            if req.evidence is None:
+                raise HTTPException(422, detail={"code": "PHOTO_REQUIRED", "message": "Add a photo of the problem so we can check your claim."})
             task_scope = _scope_from_order_record(conn, req)
             repeat_claim = _order_has_earlier_claim(conn, task_scope.order_id)
         elif req.scope_id:
