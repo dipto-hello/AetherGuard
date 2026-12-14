@@ -46,4 +46,4 @@ To start a local stdio MCP session, configure a trusted launcher to invoke `pyth
 
 ## Verification
 
-From `frontend/`, run `npm test`, `npm run lint`, and `npm run build`. Build before the backend suite because it checks static serving from `frontend/dist`. From `backend/`, run `python -m pytest -q` and `python -m tests.approval_check` with the virtual environment interpreter. The automated tests exercise local or mocked behavior without a live Gemini key.
+From `frontend/`, run `npm test`, `npm run lint`, and `npm run build`. Build before the backend suite because it checks static serving from `frontend/dist`. From `backend/`, run `python -m pytest -q` and `python -m tests.approval_check` with the virtual environment interpreter. From the repository root, run `node --test demoWeb/test/` for the demo shop. The automated tests exercise local or mocked behavior without a live Gemini key.

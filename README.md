@@ -154,20 +154,22 @@ That run is a single, non-deterministic measurement on a small synthetic set. Th
 | `backend/app/` | FastAPI, Gemini claim judge and proposals, MCP tools, policy, approval, and persistence |
 | `backend/tests/` | API, SQLite, policy, approval, MCP, and claim judge verification |
 | `frontend/src/` and `frontend/tests/` | Operator console and frontend tests |
+| `demoWeb/` | Static demo shop whose receipts link customers to the refund form ([guide](demoWeb/README.md)) |
 | `docs/` | Setup, architecture, handover, diagrams, and feature designs (`docs/superpowers/`) |
 | `.github/workflows/` | [Continuous integration](#continuous-integration) checks |
 
-From `frontend/`, run `npm test`, `npm run lint`, and `npm run build`. Then run `python -m pytest -q` and `python -m tests.approval_check` from `backend/` using the virtual environment interpreter. The backend suite checks static serving from the built frontend.
+From `frontend/`, run `npm test`, `npm run lint`, and `npm run build`. Then run `python -m pytest -q` and `python -m tests.approval_check` from `backend/` using the virtual environment interpreter. The backend suite checks static serving from the built frontend. From the repository root, `node --test demoWeb/test/` checks the demo shop.
 
-Last local run (2026-11-17): all checks passed.
+Last local run (2026-12-14, Linux): all checks passed.
 
 | Check | Result |
 | --- | --- |
-| Frontend `npm test` | 16 passed |
+| Frontend `npm test` | 23 passed |
 | Frontend `npm run lint` | No issues |
 | Frontend `npm run build` | Succeeded |
-| Backend `pytest -q` | 316 passed |
+| Backend `pytest -q` | 340 passed |
 | Backend `tests.approval_check` | 6 passed |
+| Demo shop `node --test demoWeb/test/` | 10 passed |
 
 These tests use local or mocked behavior and do not call live Gemini. Claim judge tests fake the judge's verdict to check what the system does with each answer; they do not measure how well Gemini judges.
 
@@ -179,7 +181,7 @@ These tests use local or mocked behavior and do not call live Gemini. Claim judg
 | --- | --- |
 | Trigger | Every push and pull request |
 | Environment | Ubuntu, Node.js 24, Python 3.12 |
-| Frontend job | `npm ci`, `npm test`, `npm run lint`, `npm run build` |
+| Frontend job | `npm ci`, `npm test`, `npm run lint`, `npm run build`, then the demo shop tests |
 | Backend job | Install `requirements-dev.txt`, `python -m pytest -q`, `python -m tests.approval_check` |
 | Permissions | Read-only repository access (`contents: read`) |
 | Secrets | None. No Gemini key is used; all model behavior is mocked. |
