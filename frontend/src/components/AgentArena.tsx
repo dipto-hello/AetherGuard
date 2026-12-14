@@ -17,7 +17,7 @@ interface AgentArenaProps {
 }
 
 // Server rejections that happen before anything is recorded, so the request is definitely not in flight.
-const DEFINITE_REJECTION = /^(This order|Choose the order|Refund permission is set|We could not find an order)/;
+const DEFINITE_REJECTION = /^(This order|Choose the order|Refund permission is set|We could not find an order|Add a photo)/;
 
 export const AgentArena: React.FC<AgentArenaProps> = ({
   onActionComplete,
@@ -39,6 +39,8 @@ export const AgentArena: React.FC<AgentArenaProps> = ({
   const selected = scenarios.find((scenario) => scenario.id === activeScenario);
   const ticketText = selected ? selected.text : customText;
   const chosenOrder = order && order.currency === 'BDT' && order.refundable_amount > 0 ? order : null;
+  // Fixed start of every message, so the AI always reads the order the customer proved is theirs.
+  const orderPrefix = chosenOrder ? `My order ${chosenOrder.id}: ` : '';
   // Arriving from the shop with an order: the order is fixed and the shopper writes their own message.
   const locked = linkedOrder !== null;
 
@@ -92,7 +94,7 @@ export const AgentArena: React.FC<AgentArenaProps> = ({
   };
 
   const handleRunAgent = async () => {
-    if (running.current || unknownAttempt || !chosenOrder) return;
+    if (running.current || unknownAttempt || !chosenOrder || !evidence) return;
     running.current = true;
     setIsLoading(true);
     setErrorMsg(null);
@@ -102,12 +104,12 @@ export const AgentArena: React.FC<AgentArenaProps> = ({
 
     try {
       const resultTrace = await processAgentTicket(
-        ticketText,
+        orderPrefix + ticketText,
         chosenOrder.id,
         orderCode,
         submittedKey,
         selected?.maxAmount || undefined,
-        evidence ? { data: evidence.data, mimeType: evidence.mimeType } : undefined,
+        { data: evidence.data, mimeType: evidence.mimeType },
       );
       setUnknownAttempt(null);
       setResult(resultTrace);
@@ -196,7 +198,7 @@ export const AgentArena: React.FC<AgentArenaProps> = ({
     <div className="mx-auto max-w-5xl">
       <header className="mb-7">
         <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">Request a refund</h1>
-        <p className="mt-2 max-w-2xl text-base leading-relaxed text-slate-600">Tell us what went wrong with your order. Small refunds are approved straight away; larger ones are checked by our team first.</p>
+        <p className="mt-2 max-w-2xl text-base leading-relaxed text-slate-600">Tell us what went wrong with your order and add a photo of the problem. Small refunds are approved straight away; larger ones are checked by our team first.</p>
       </header>
       <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
         <section className="user-card min-w-0 p-5 sm:p-6" aria-labelledby="ticket-heading">
@@ -271,14 +273,17 @@ export const AgentArena: React.FC<AgentArenaProps> = ({
             </div>
             <label className="block text-sm font-semibold text-slate-800">
               Your message
-              <textarea rows={5} maxLength={10000} value={ticketText} placeholder="Example: My order ORD-103 arrived damaged. Please refund ৳500."
-                onChange={(event) => { setCustomText(event.target.value); setActiveScenario(''); setResult(null); setErrorMsg(null); }}
-                className="user-field resize-y leading-relaxed" />
+              <div className="user-field leading-relaxed focus-within:border-emerald-600 focus-within:ring-[3px] focus-within:ring-emerald-600/20">
+                {orderPrefix && <span className="font-semibold text-slate-900 select-none">{orderPrefix}</span>}
+                <textarea rows={5} maxLength={9900} value={ticketText} placeholder="What went wrong, and how much do you want back? Example: It arrived damaged. Please refund ৳500."
+                  onChange={(event) => { setCustomText(event.target.value); setActiveScenario(''); setResult(null); setErrorMsg(null); }}
+                  className="block w-full resize-y border-0 bg-transparent p-0 leading-relaxed outline-none" />
+              </div>
             </label>
             <div className="text-sm">
               <label className="block font-semibold text-slate-800">
-                <span className="flex items-center gap-1.5"><ImagePlus className="h-4 w-4 text-slate-500" aria-hidden="true" />Photo of the problem <span className="font-normal text-slate-500">(optional)</span></span>
-                <input key={evidence ? 'set' : 'empty'} type="file" accept="image/jpeg,image/png,image/webp"
+                <span className="flex items-center gap-1.5"><ImagePlus className="h-4 w-4 text-slate-500" aria-hidden="true" />Photo of the problem <span className="font-normal text-slate-500">(required)</span></span>
+                <input key={evidence ? 'set' : 'empty'} type="file" accept="image/jpeg,image/png,image/webp" required
                   onChange={(event) => handlePhoto(event.target.files?.[0])}
                   className="mt-1.5 block w-full rounded-lg border border-dashed border-slate-300 bg-slate-50 p-2 text-sm text-slate-600 file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-emerald-600 file:px-3 file:py-1.5 file:font-semibold file:text-white hover:file:bg-emerald-700" />
               </label>
@@ -288,9 +293,9 @@ export const AgentArena: React.FC<AgentArenaProps> = ({
                   <button type="button" className="user-link text-sm" onClick={() => setEvidence(null)}>Remove photo</button>
                 </div>
               )}
-              <p className="mt-1.5 text-sm text-slate-500">A photo helps us check your claim faster. This is a demo, so please use sample photos only.</p>
+              <p className="mt-1.5 text-sm text-slate-500">We check your message and photo together, so show the problem clearly.</p>
             </div>
-            <button type="button" onClick={handleRunAgent} disabled={!ticketText.trim() || !chosenOrder}
+            <button type="button" onClick={handleRunAgent} disabled={!ticketText.trim() || !chosenOrder || !evidence}
               className="user-cta w-full sm:w-auto">
               <Send className="h-4 w-4" aria-hidden="true" />
               {isLoading ? 'Submitting…' : 'Submit request'}
