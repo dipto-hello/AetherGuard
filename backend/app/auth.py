@@ -7,7 +7,7 @@ import os
 # Users never create scopes; process-ticket derives one from the order record for them.
 USER_ROUTES = {
     ("GET", "/api/me"),
-    ("GET", "/api/sandbox/orders"),
+    ("POST", "/api/sandbox/orders/find"),  # one order, only with its code; users never list all orders
     ("GET", "/api/governance/policy"),
     ("POST", "/api/agent/process-ticket"),
     ("GET", "/api/governance/actions/lookup"),

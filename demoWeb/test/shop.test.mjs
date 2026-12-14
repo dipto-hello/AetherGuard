@@ -64,6 +64,7 @@ test('seed orders match AetherGuard', () => {
     assert.ok(db.includes(`"customer_name": "${o.customer_name}"`), o.customer_name);
     assert.ok(db.includes(`"paid_amount": ${o.paid_amount}`), String(o.paid_amount));
     assert.ok(db.includes(`"original_destination": "${o.original_destination}"`), o.original_destination);
+    assert.ok(db.includes(`"access_code": "${o.access_code}"`), o.access_code);
   }
 });
 

@@ -97,14 +97,15 @@ function renderOrders() {
   for (const o of [...getOrders(), ...SEED_ORDERS]) {
     const hint = el('p', { className: 'hint', role: 'status' });
     let action;
-    if (isRefundable(o)) {
-      action = el('a', { className: 'button', href: `${AETHERGUARD_URL}/?${new URLSearchParams({ order: o.id, item: o.item, pic: o.emoji ?? '' })}`, target: '_blank', rel: 'noopener', textContent: 'Request refund' });
+    // Only seed orders exist in AetherGuard, so only they have a receipt code to send.
+    if (isRefundable(o) && o.access_code) {
+      action = el('a', { className: 'button', href: `${AETHERGUARD_URL}/?${new URLSearchParams({ order: o.id, code: o.access_code, item: o.item, pic: o.emoji ?? '' })}`, target: '_blank', rel: 'noopener', textContent: 'Request refund' });
       action.addEventListener('click', () => {
         hint.replaceChildren('AetherGuard opened in a new tab with order ',
           el('strong', { textContent: o.id }), ' selected. Tell us what went wrong.');
       });
     } else {
-      action = el('p', { className: 'muted', textContent: 'Refunds open after delivery.' });
+      action = el('p', { className: 'muted', textContent: isRefundable(o) ? 'This demo order is not in AetherGuard.' : 'Refunds open after delivery.' });
     }
     list.append(el('article', { className: 'card order' },
       el('div', { className: 'order-head' },
@@ -114,7 +115,8 @@ function renderOrders() {
       el('dl', {},
         el('dt', { textContent: 'Customer' }), el('dd', { textContent: o.customer_name }),
         el('dt', { textContent: 'Paid' }), el('dd', { textContent: formatTaka(o.paid_amount) }),
-        el('dt', { textContent: 'Payment' }), el('dd', { textContent: paymentLabel(o.original_destination) })),
+        el('dt', { textContent: 'Payment' }), el('dd', { textContent: paymentLabel(o.original_destination) }),
+        ...(o.access_code ? [el('dt', { textContent: 'Order code' }), el('dd', { textContent: o.access_code })] : [])),
       action, hint));
   }
 }

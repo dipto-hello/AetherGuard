@@ -65,6 +65,17 @@ export async function fetchOrders(): Promise<Order[]> {
   return data.orders;
 }
 
+// Customers see one order, and only with the code from their receipt.
+export async function findMyOrder(orderId: string, accessCode: string): Promise<Order> {
+  const res = await apiFetch(`/api/sandbox/orders/find`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ order_id: orderId, access_code: accessCode }),
+  });
+  if (!res.ok) throw new Error(await extractErrorMessage(res, 'Could not find the order.'));
+  return (await res.json()).order;
+}
+
 export async function updateOrderPaidAmount(order: Order, paidAmount: number): Promise<Order> {
   const res = await apiFetch(`/api/sandbox/orders/${encodeURIComponent(order.id)}`, {
     method: 'PATCH',
@@ -153,6 +164,7 @@ export async function fetchBenchmarkTickets(): Promise<BenchmarkTicket[]> {
 export async function processAgentTicket(
   ticketText: string,
   orderId: string,
+  orderCode: string,
   idempotencyKey?: string,
   expectedAmount?: number,
   evidence?: { data: string; mimeType: string },
@@ -163,6 +175,7 @@ export async function processAgentTicket(
     body: JSON.stringify({
       ticket_text: ticketText,
       order_id: orderId,
+      order_code: orderCode,
       expected_amount: expectedAmount,
       idempotency_key: idempotencyKey,
       evidence_image: evidence?.data,

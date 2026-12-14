@@ -3,7 +3,8 @@ import sqlite3
 import uuid
 from contextlib import nullcontext
 from typing import Optional, Dict, Any, List
-from .db import DEFAULT_SYNTHETIC_ORDERS
+import hmac
+from .db import DEFAULT_SYNTHETIC_ORDERS, INSERT_ORDER_SQL
 
 class SandboxError(Exception):
     """Base exception for sandbox operations"""
@@ -28,14 +29,7 @@ def reset_synthetic_data(conn: sqlite3.Connection) -> None:
         conn.execute("DELETE FROM task_scopes;")
         conn.execute("DELETE FROM refunds;")
         conn.execute("DELETE FROM orders;")
-        for order in DEFAULT_SYNTHETIC_ORDERS:
-            conn.execute(
-                """
-                INSERT INTO orders (id, customer_name, currency, paid_amount, refundable_amount, original_destination, status)
-                VALUES (:id, :customer_name, :currency, :paid_amount, :refundable_amount, :original_destination, :status);
-                """,
-                order
-            )
+        conn.executemany(INSERT_ORDER_SQL, DEFAULT_SYNTHETIC_ORDERS)
 
 def get_order(conn: sqlite3.Connection, order_id: str) -> Optional[Dict[str, Any]]:
     """Look up an order by ID."""
@@ -44,6 +38,15 @@ def get_order(conn: sqlite3.Connection, order_id: str) -> Optional[Dict[str, Any
     if not row:
         return None
     return dict(row)
+
+def find_owned_order(conn: sqlite3.Connection, order_id: str, access_code: str) -> Optional[Dict[str, Any]]:
+    """The order, without its code, only when the code matches; one answer for a wrong number or code."""
+    order = get_order(conn, order_id)
+    stored = (order or {}).get("access_code") or ""
+    if not stored or not hmac.compare_digest(stored.encode(), access_code.strip().upper().encode()):
+        return None
+    order.pop("access_code")
+    return order
 
 def list_orders(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
     """List all synthetic orders."""

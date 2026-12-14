@@ -1,9 +1,9 @@
-import type { Order } from './types';
-
-// A link like ?order=ORD-103 only preselects; the server still sets amount and destination from its record.
-export function orderFromLink(search: string, orders: Pick<Order, 'id' | 'currency' | 'refundable_amount'>[]): string | null {
-  const id = new URLSearchParams(search).get('order');
-  return orders.some((o) => o.id === id && o.currency === 'BDT' && o.refundable_amount > 0) ? id : null;
+// A link like ?order=ORD-103&code=TH6N-5X2B only fills the form; the server checks the code and sets amount and destination.
+export function orderFromLink(search: string): { id: string; code: string } | null {
+  const params = new URLSearchParams(search);
+  const id = (params.get('order') ?? '').trim().slice(0, 64);
+  const code = (params.get('code') ?? '').trim().slice(0, 32);
+  return id && code ? { id, code } : null;
 }
 
 // Display-only product details sent by the shop; the server never sees or trusts them.

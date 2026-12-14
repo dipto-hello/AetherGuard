@@ -31,3 +31,11 @@ test('legacy non-BDT orders are not used for examples', () => {
   assert.equal(list[0].text, '');
   assert.equal(list[0].unavailable, 'The example order is unavailable.');
 });
+
+test('a customer with one order gets every example on that order', () => {
+  const only = [{ id: 'ORD-102', currency: 'BDT', refundable_amount: 400000, original_destination: 'card_mc_5555' }];
+  const list = refundExamples(only, policy);
+  assert.match(list[0].text, /ORD-102.*card_mc_5555/);
+  assert.match(list.find((item) => item.id === 'bangla').text, /অর্ডার ORD-102/);
+  assert.equal(refundExamples([], policy)[0].text, '');
+});

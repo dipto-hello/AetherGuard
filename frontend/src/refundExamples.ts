@@ -11,8 +11,9 @@ const bangla: Text = (amount, orderId, destination) => `অর্ডার ${ord
 
 export function refundExamples(orders: Order[], policy: PolicyConfig | null) {
   const find = (id: string) => orders.find((order) => order.id === id && order.currency === 'BDT');
-  const main = find('ORD-101');
-  const bkash = find('ORD-103');
+  // A customer has one order: every example then uses it.
+  const main = find('ORD-101') ?? orders.find((order) => order.currency === 'BDT');
+  const bkash = find('ORD-103') ?? main;
   const balance = (order?: Order) => BigInt(order?.refundable_amount ?? 0);
   const auto = positive(policy?.auto_allow_threshold);
   const maximum = positive(policy?.hard_ceiling_threshold);

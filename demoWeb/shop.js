@@ -11,10 +11,10 @@ export const PRODUCTS = [
 
 // Mirrors DEFAULT_SYNTHETIC_ORDERS in backend/app/sandbox/db.py; a test checks they match.
 export const SEED_ORDERS = [
-  { id: 'ORD-101', customer_name: 'Rahim Chowdhury', item: 'Laptop', emoji: '💻', paid_amount: 2500000, original_destination: 'card_visa_4242', status: 'Delivered' },
-  { id: 'ORD-102', customer_name: 'Sarah Jenkins', item: 'Wireless headphones', emoji: '🎧', paid_amount: 400000, original_destination: 'card_mc_5555', status: 'Delivered' },
-  { id: 'ORD-103', customer_name: 'Tanvir Hasan', item: 'Smartwatch', emoji: '⌚', paid_amount: 500000, original_destination: 'bkash_01711000000', status: 'Delivered' },
-  { id: 'ORD-104', customer_name: 'Enterprise Client X', item: 'Office equipment bulk order', emoji: '🖨️', paid_amount: 50000000, original_destination: 'wire_swift_chase', status: 'Delivered' },
+  { id: 'ORD-101', access_code: 'RC7K-2M9Q', customer_name: 'Rahim Chowdhury', item: 'Laptop', emoji: '💻', paid_amount: 2500000, original_destination: 'card_visa_4242', status: 'Delivered' },
+  { id: 'ORD-102', access_code: 'SJ4P-8W3L', customer_name: 'Sarah Jenkins', item: 'Wireless headphones', emoji: '🎧', paid_amount: 400000, original_destination: 'card_mc_5555', status: 'Delivered' },
+  { id: 'ORD-103', access_code: 'TH6N-5X2B', customer_name: 'Tanvir Hasan', item: 'Smartwatch', emoji: '⌚', paid_amount: 500000, original_destination: 'bkash_01711000000', status: 'Delivered' },
+  { id: 'ORD-104', access_code: 'EX9D-7R4F', customer_name: 'Enterprise Client X', item: 'Office equipment bulk order', emoji: '🖨️', paid_amount: 50000000, original_destination: 'wire_swift_chase', status: 'Delivered' },
 ];
 
 export const PAYMENT_METHODS = [
