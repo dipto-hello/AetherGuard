@@ -32,7 +32,7 @@ The console, deterministic evaluation, scope enforcement, and approval workflows
 
 ## Hosted demo
 
-`render.yaml` deploys the hackathon demo. Its operator and user passwords (`admin`, `user`) are public on purpose so judges can sign in; anyone with the link has admin access, so use only synthetic data there and change both before any other use. The free plan has no persistent disk, so each restart or redeploy reseeds the database and loses refunds, approvals, and audit history. Behind Render's proxy the ticket rate limit may count all visitors as one client unless `AETHERGUARD_TRUSTED_PROXIES` names the proxy; this has not been verified on Render.
+`render.yaml` deploys the hackathon demo: the demo shop at `/shop/`, the customer refund form at `/`, and the admin console at `/#admin`. Its operator and user passwords (`admin`, `user`) are public on purpose so judges can sign in; anyone with the link has admin access, so use only synthetic data there and change both before any other use. The free plan has no persistent disk, so each restart or redeploy reseeds the database and loses refunds, approvals, and audit history. Behind Render's proxy the ticket rate limit may count all visitors as one client unless `AETHERGUARD_TRUSTED_PROXIES` names the proxy; this has not been verified on Render.
 
 ## Verification for this handover
 

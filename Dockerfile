@@ -15,6 +15,7 @@ WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     FRONTEND_DIST_PATH=/frontend/dist \
+    DEMO_SHOP_PATH=/demoWeb \
     AETHERGUARD_DB_PATH=/data/sandbox.db \
     PORT=8000
 
@@ -28,6 +29,9 @@ COPY backend/pytest.ini ./
 
 # Copy built frontend assets from stage 1
 COPY --from=frontend-builder /build/frontend/dist /frontend/dist
+
+# Static demo shop, served at /shop/ (its tests and design notes stay out of the image)
+COPY demoWeb/*.html demoWeb/*.js demoWeb/*.css /demoWeb/
 
 # Copy entrypoint script
 COPY entrypoint.sh /app/entrypoint.sh

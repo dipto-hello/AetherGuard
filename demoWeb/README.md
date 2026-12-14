@@ -4,7 +4,9 @@ A static demo storefront. Shoppers browse, add to cart and place orders. On **My
 
 ## Run it
 
-1. Start AetherGuard as described in [docs/SETUP.md](../docs/SETUP.md), with `AETHERGUARD_PUBLIC_REFUNDS=true` in `backend/.env` so shoppers need no password. The panel must be at `http://localhost:5173`; to change that, edit `AETHERGUARD_URL` at the top of `app.js`.
+The AetherGuard backend serves the shop at `/shop/`: on Render that is `https://<your-site>/shop/`, and locally `http://127.0.0.1:8000/shop/`. There, **Request refund** opens the refund form on the same site. To run the shop on its own instead:
+
+1. Start AetherGuard as described in [docs/SETUP.md](../docs/SETUP.md), with `AETHERGUARD_PUBLIC_REFUNDS=true` in `backend/.env` so shoppers need no password. On port 5500 the shop links to the panel at `http://localhost:5173`; on any other port it links to its own site. To change that, edit `AETHERGUARD_URL` at the top of `app.js`.
 2. From the repository root, serve the shop:
 
    ```bash
