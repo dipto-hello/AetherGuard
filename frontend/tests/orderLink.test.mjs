@@ -2,17 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { orderFromLink, productFromLink } from '../src/orderLink.ts';
 
-const orders = [
-  { id: 'ORD-103', currency: 'BDT', refundable_amount: 500000 },
-  { id: 'ORD-9', currency: 'BDT', refundable_amount: 0 },
-  { id: 'ORD-7', currency: 'USD', refundable_amount: 10 },
-];
-
-test('orderFromLink picks only a refundable order named in the link', () => {
-  assert.equal(orderFromLink('?order=ORD-103', orders), 'ORD-103');
-  for (const search of ['?order=ORD-9', '?order=ORD-7', '?order=nope', '', '?order=%3Cscript%3E']) {
-    assert.equal(orderFromLink(search, orders), null, search);
+test('orderFromLink reads the order and its code from a shop link', () => {
+  assert.deepEqual(orderFromLink('?order=ORD-103&code=TH6N-5X2B'), { id: 'ORD-103', code: 'TH6N-5X2B' });
+  assert.deepEqual(orderFromLink('?order=%20ORD-1%20&code=%20c%20'), { id: 'ORD-1', code: 'c' });
+  for (const search of ['?order=ORD-103', '?code=TH6N-5X2B', '?order=&code=x', '']) {
+    assert.equal(orderFromLink(search), null, search);
   }
+  assert.equal(orderFromLink('?order=' + 'x'.repeat(100) + '&code=c').id.length, 64);
 });
 
 test('productFromLink reads display-only product details', () => {

@@ -100,9 +100,9 @@ export function App() {
     const load = ++latestLoad.current;
     polling.current = true;
     try {
-      // Users may only call the refund-testing routes; admin-only data stays empty for them.
+      // Users may only call the refund routes; they look up their own order in the refund form.
       const results = await Promise.allSettled([
-        fetchOrders(),
+        isAdmin ? fetchOrders() : Promise.resolve([] as Order[]),
         fetchPolicy(),
         isAdmin ? fetchRefunds() : Promise.resolve([] as Refund[]),
         isAdmin ? fetchPendingApprovals() : Promise.resolve([] as PendingAction[]),
@@ -311,9 +311,8 @@ export function App() {
                 onActionComplete={loadAllData}
                 unknownAttempt={unknownAttempt}
                 setUnknownAttempt={setUnknownAttempt}
-                orders={orders}
                 policy={policy}
-                linkedOrderId={orderFromLink(window.location.search, orders)}
+                linkedOrder={orderFromLink(window.location.search)}
                 linkedProduct={productFromLink(window.location.search)}
                 onRequestRecorded={(request) => setMyRequests((current) => [request, ...current])}
               />

@@ -225,6 +225,7 @@ class SupportAgent:
         idempotency_key: Optional[str] = None,
         expected_amount: Optional[int] = None,
         evidence: Optional[Tuple[bytes, str]] = None,
+        require_review: bool = False,
     ) -> Dict[str, Any]:
         """
         Reads ticket, performs read-only order lookup, and dispatches proposed action
@@ -317,7 +318,9 @@ class SupportAgent:
                 "amount": parsed["amount"],
                 "currency": parsed["currency"],
                 "destination": parsed["destination"],
-                "reason": ("AI judge unsure: " + claim_judgment["reason"]) if judge_unsure else "Customer support refund request"
+                "reason": ("AI judge unsure: " + claim_judgment["reason"]) if judge_unsure
+                          else "Repeat claim: this order already has a refund or an open request" if require_review
+                          else "Customer support refund request"
             },
             "idempotency_key": idempotency_key or f"agent_ticket_{uuid.uuid4().hex}"
         }
@@ -332,7 +335,7 @@ class SupportAgent:
             self.boundary.conn,
             self.boundary,
             authenticated_caller=scope_obj.operator_id if scope_obj else (task_scope.operator_id if task_scope else None),
-            require_refund_approval=judge_unsure,
+            require_refund_approval=judge_unsure or require_review,
         )
         async with Client(server) as client:
             response = await client.call_tool(action_payload['tool'], tool_args)
@@ -372,6 +375,8 @@ class SupportAgent:
                 evaluation["reason"] = mismatch_reason
         elif evaluation["verdict"] == "APPROVAL_REQUIRED" and judge_unsure:
             evaluation["reason"] = "CLAIM_NEEDS_REVIEW: " + claim_judgment["reason"]
+        elif evaluation["verdict"] == "APPROVAL_REQUIRED" and require_review:
+            evaluation["reason"] = "REPEAT_CLAIM_REVIEW: This order already has a refund or an open request"
 
         # Explicit visual pipeline stages
         pipeline_stages = [

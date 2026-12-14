@@ -1,9 +1,9 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CircleCheck, CircleX, Clock3, MessageSquareText, ReceiptText, ImagePlus, CreditCard, Send } from 'lucide-react';
 import type { AgentTrace, Order, PolicyConfig } from '../types';
 import { refundExamples } from '../refundExamples';
 import { formatMinor } from '../policyMoney';
-import { processAgentTicket, lookupAction } from '../api';
+import { processAgentTicket, lookupAction, findMyOrder } from '../api';
 import { statusLabel, type MyRequest } from '../myRequests';
 
 interface AgentArenaProps {
@@ -11,34 +11,55 @@ interface AgentArenaProps {
   unknownAttempt: string | null;
   setUnknownAttempt: (key: string | null) => void;
   onRequestRecorded?: (request: MyRequest) => void;
-  orders: Order[];
   policy: PolicyConfig | null;
-  linkedOrderId?: string | null;
+  linkedOrder?: { id: string; code: string } | null;
   linkedProduct?: { item: string; pic: string } | null;
 }
 
 // Server rejections that happen before anything is recorded, so the request is definitely not in flight.
-const DEFINITE_REJECTION = /^(This order|Choose the order|Refund permission is set)/;
+const DEFINITE_REJECTION = /^(This order|Choose the order|Refund permission is set|We could not find an order)/;
 
 export const AgentArena: React.FC<AgentArenaProps> = ({
   onActionComplete,
   unknownAttempt,
   setUnknownAttempt,
   onRequestRecorded,
-  orders, policy, linkedOrderId = null, linkedProduct = null
+  policy, linkedOrder = null, linkedProduct = null
 }) => {
-  const scenarios = refundExamples(orders, policy);
-  const [activeScenario, setActiveScenario] = useState(linkedOrderId ? '' : 'normal');
+  // The customer proves the order is theirs with the code on their receipt; the server sets the limit and destination.
+  const [order, setOrder] = useState<Order | null>(null);
+  const [orderCode, setOrderCode] = useState('');
+  const [orderIdInput, setOrderIdInput] = useState(linkedOrder?.id ?? '');
+  const [codeInput, setCodeInput] = useState(linkedOrder?.code ?? '');
+  const [isFinding, setIsFinding] = useState(false);
+  const [findError, setFindError] = useState<string | null>(null);
+  const scenarios = refundExamples(order ? [order] : [], policy);
+  const [activeScenario, setActiveScenario] = useState(linkedOrder ? '' : 'normal');
   const [customText, setCustomText] = useState('');
   const selected = scenarios.find((scenario) => scenario.id === activeScenario);
   const ticketText = selected ? selected.text : customText;
-  // Only the order is chosen here; the server sets the refund limit and destination from its record.
-  const [orderOverride, setOrderOverride] = useState<string | null>(linkedOrderId);
-  const refundableOrders = orders.filter((o) => o.currency === 'BDT' && o.refundable_amount > 0);
-  const orderId = orderOverride ?? selected?.order?.id ?? '';
-  const chosenOrder = refundableOrders.find((o) => o.id === orderId);
+  const chosenOrder = order && order.currency === 'BDT' && order.refundable_amount > 0 ? order : null;
   // Arriving from the shop with an order: the order is fixed and the shopper writes their own message.
-  const locked = linkedOrderId !== null;
+  const locked = linkedOrder !== null;
+
+  const findOrder = async (id: string, code: string, quiet = false) => {
+    if (!quiet) { setIsFinding(true); setFindError(null); }
+    try {
+      setOrder(await findMyOrder(id.trim(), code.trim()));
+      setOrderCode(code.trim());
+    } catch (err) {
+      if (!quiet) setFindError(err instanceof Error ? err.message : 'We could not find that order.');
+    } finally {
+      if (!quiet) setIsFinding(false);
+    }
+  };
+  // A shop link carries the order and its code, so look it up once on arrival.
+  const linkedOnce = useRef(false);
+  useEffect(() => {
+    if (linkedOnce.current || !linkedOrder) return;
+    linkedOnce.current = true;
+    void findOrder(linkedOrder.id, linkedOrder.code);
+  });
 
   const [evidence, setEvidence] = useState<{ data: string; mimeType: string; preview: string } | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -83,6 +104,7 @@ export const AgentArena: React.FC<AgentArenaProps> = ({
       const resultTrace = await processAgentTicket(
         ticketText,
         chosenOrder.id,
+        orderCode,
         submittedKey,
         selected?.maxAmount || undefined,
         evidence ? { data: evidence.data, mimeType: evidence.mimeType } : undefined,
@@ -98,6 +120,7 @@ export const AgentArena: React.FC<AgentArenaProps> = ({
         });
       }
       onActionComplete();
+      void findOrder(chosenOrder.id, orderCode, true);  // show the new balance
     } catch (err) {
       const detail = err instanceof Error ? err.message : '';
       if (DEFINITE_REJECTION.test(detail)) {
@@ -179,13 +202,12 @@ export const AgentArena: React.FC<AgentArenaProps> = ({
         <section className="user-card min-w-0 p-5 sm:p-6" aria-labelledby="ticket-heading">
           <h2 id="ticket-heading" className="mb-5 flex items-center gap-2 text-lg font-semibold text-slate-900"><MessageSquareText className="h-5 w-5 text-emerald-600" aria-hidden="true" />Your request</h2>
           <fieldset className="space-y-5 disabled:opacity-70" disabled={isLoading || !!unknownAttempt}>
-            <label className="block text-sm font-semibold text-slate-800">
+            {order && <label className="block text-sm font-semibold text-slate-800">
               Start from an example
               <select className="user-field cursor-pointer disabled:cursor-not-allowed disabled:bg-slate-100" disabled={locked}
                 value={activeScenario} onChange={(event) => {
                   if (event.target.value === activeScenario) return;
                   setActiveScenario(event.target.value);
-                  setOrderOverride(null);
                   setEvidence(null);
                   setResult(null);
                   setErrorMsg(null);
@@ -195,8 +217,8 @@ export const AgentArena: React.FC<AgentArenaProps> = ({
                 </option>)}
                 <option value="">Write my own</option>
               </select>
-            </label>
-            {selected && !selected.text && <p role="status" className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm text-amber-900">{selected.unavailable}</p>}
+            </label>}
+            {order && selected && !selected.text && <p role="status" className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm text-amber-900">{selected.unavailable}</p>}
             {locked && linkedProduct && chosenOrder && (
               <div className="flex items-center gap-4 rounded-xl border border-slate-200 bg-slate-50 p-3" aria-label="Your product">
                 {linkedProduct.pic && (
@@ -212,16 +234,34 @@ export const AgentArena: React.FC<AgentArenaProps> = ({
               </div>
             )}
             <div>
-              <label className="block text-sm font-semibold text-slate-800">
-                Order
-                <select className="user-field cursor-pointer disabled:cursor-not-allowed disabled:bg-slate-100" disabled={locked} value={chosenOrder ? orderId : ''}
-                  onChange={(event) => { setOrderOverride(event.target.value); setCustomText(ticketText); setActiveScenario(''); setResult(null); setErrorMsg(null); }}>
-                  <option value="" disabled>Choose your order</option>
-                  {refundableOrders.map((o) => <option key={o.id} value={o.id}>
-                    {o.id} · {formatMinor(BigInt(o.refundable_amount))} refundable
-                  </option>)}
-                </select>
-              </label>
+              {order ? (
+                <p className="text-sm text-slate-700">
+                  <span className="font-semibold text-slate-900">Order {order.id}</span> · {chosenOrder
+                    ? formatMinor(BigInt(order.refundable_amount)) + ' refundable'
+                    : 'already fully refunded'}
+                  {!locked && <button type="button" className="user-link ml-3 text-sm" onClick={() => {
+                    setOrder(null); setOrderCode(''); setResult(null); setErrorMsg(null);
+                  }}>Use a different order</button>}
+                </p>
+              ) : (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="block text-sm font-semibold text-slate-800">
+                    Order number
+                    <input className="user-field font-mono" value={orderIdInput} maxLength={64} placeholder="ORD-103"
+                      onChange={(event) => setOrderIdInput(event.target.value)} />
+                  </label>
+                  <label className="block text-sm font-semibold text-slate-800">
+                    Order code
+                    <input className="user-field font-mono" value={codeInput} maxLength={32} placeholder="From your receipt"
+                      autoComplete="off" onChange={(event) => setCodeInput(event.target.value)} />
+                  </label>
+                  <button type="button" className="user-cta w-full sm:w-auto" disabled={isFinding || !orderIdInput.trim() || !codeInput.trim()}
+                    onClick={() => findOrder(orderIdInput, codeInput)}>
+                    {isFinding ? 'Finding…' : 'Find my order'}
+                  </button>
+                  {findError && <p role="alert" className="text-sm text-red-800 sm:col-span-2">{findError}</p>}
+                </div>
+              )}
               {chosenOrder && (
                 <p className="mt-1.5 flex items-center gap-1.5 text-sm text-slate-600">
                   <CreditCard className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
@@ -232,7 +272,7 @@ export const AgentArena: React.FC<AgentArenaProps> = ({
             <label className="block text-sm font-semibold text-slate-800">
               Your message
               <textarea rows={5} maxLength={10000} value={ticketText} placeholder="Example: My order ORD-103 arrived damaged. Please refund ৳500."
-                onChange={(event) => { setOrderOverride(orderId); setCustomText(event.target.value); setActiveScenario(''); setResult(null); setErrorMsg(null); }}
+                onChange={(event) => { setCustomText(event.target.value); setActiveScenario(''); setResult(null); setErrorMsg(null); }}
                 className="user-field resize-y leading-relaxed" />
             </label>
             <div className="text-sm">

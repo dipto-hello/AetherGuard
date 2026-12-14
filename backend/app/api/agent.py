@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field, PrivateAttr, model_validator
 from typing import Literal, Optional
 
 from app.sandbox.db import get_connection
-from app.sandbox.service import get_task_scope, get_order, save_task_scope, DuplicateIdempotencyError
+from app.sandbox.service import get_task_scope, find_owned_order, save_task_scope, DuplicateIdempotencyError
 from app.policy.models import TaskScope
 from app.governance.boundary import GovernanceBoundary
 from app.agent.core import SupportAgent
@@ -21,6 +21,7 @@ class ProcessTicketRequest(BaseModel):
     ticket_text: str = Field(..., min_length=1, max_length=10000, description="Customer support ticket text in English or Bengali")
     scope_id: Optional[str] = Field(None, description="Operator authorized task scope ID (admin only)")
     order_id: Optional[str] = Field(None, min_length=1, max_length=64, description="User role: the order this refund is for; the server derives the scope from its record")
+    order_code: Optional[str] = Field(None, min_length=1, max_length=32, description="User role: the code from the customer's receipt, proving they own the order")
     force_mode: Optional[Literal["live"]] = Field(None, description="Legacy client field; ticket processing always uses the live model")
     expected_amount: Optional[int] = Field(None, strict=True, gt=0, le=2**53 - 1, description="Exact amount in a generated example")
     idempotency_key: str = Field(..., min_length=1, max_length=128, pattern=r'.*\S.*', description="Stable key for this request")
@@ -60,11 +61,11 @@ def _scope_from_order_record(conn, req: ProcessTicketRequest) -> TaskScope:
     """A requester must not set their own limits: the scope comes only from the stored order."""
     if req.scope_id is not None:
         raise HTTPException(403, detail={"code": "SCOPE_NOT_ALLOWED", "message": "Refund permission is set from the order record."})
-    if req.order_id is None:
+    if req.order_id is None or req.order_code is None:
         raise HTTPException(422, detail={"code": "ORDER_REQUIRED", "message": "Choose the order this refund is for."})
-    order = get_order(conn, req.order_id)
+    order = find_owned_order(conn, req.order_id, req.order_code)
     if order is None:
-        raise HTTPException(404, detail={"code": "ORDER_NOT_FOUND", "message": "This order was not found."})
+        raise HTTPException(404, detail={"code": "ORDER_NOT_FOUND", "message": "This order was not found with that code."})
     if order["currency"] != "BDT":
         raise HTTPException(422, detail={"code": "CURRENCY_MISMATCH", "message": "This order cannot be refunded online."})
     if order["refundable_amount"] <= 0:
@@ -82,6 +83,17 @@ def _scope_from_order_record(conn, req: ProcessTicketRequest) -> TaskScope:
     )
     return TaskScope(**raw)
 
+
+def _order_has_earlier_claim(conn, order_id: str) -> bool:
+    """A refund or open request already exists: further customer claims go to a person, so small claims cannot add up."""
+    return conn.execute(
+        """SELECT 1 FROM refunds WHERE order_id = ? AND status = 'succeeded'
+           UNION ALL SELECT 1 FROM pending_actions
+           WHERE status IN ('pending', 'approved', 'executing') AND json_extract(arguments, '$.order_id') = ?
+           LIMIT 1""",
+        (order_id, order_id),
+    ).fetchone() is not None
+
 @router.post("/process-ticket")
 async def process_ticket_endpoint(req: ProcessTicketRequest, request: Request):
     """
@@ -91,8 +103,10 @@ async def process_ticket_endpoint(req: ProcessTicketRequest, request: Request):
     conn = get_connection()
     try:
         task_scope = None
+        repeat_claim = False
         if getattr(request.state, "role", None) == "user":
             task_scope = _scope_from_order_record(conn, req)
+            repeat_claim = _order_has_earlier_claim(conn, task_scope.order_id)
         elif req.scope_id:
             raw_scope = get_task_scope(conn, req.scope_id)
             if raw_scope:
@@ -106,6 +120,7 @@ async def process_ticket_endpoint(req: ProcessTicketRequest, request: Request):
             idempotency_key=req.idempotency_key,
             expected_amount=req.expected_amount,
             evidence=req.evidence,
+            require_review=repeat_claim,
         )
         return {"trace": trace}
     except DuplicateIdempotencyError as exc:

@@ -7,6 +7,7 @@ export interface Order {
   original_destination: string;
   status: 'paid' | 'partially_refunded' | 'fully_refunded';
   created_at: string;
+  access_code?: string;  // admin only: the customer's receipt code
 }
 
 export interface Refund {

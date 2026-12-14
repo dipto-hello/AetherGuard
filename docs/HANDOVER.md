@@ -14,7 +14,7 @@ AetherGuard demonstrates policy enforcement and human review for agent-proposed 
 
 ## First working session
 
-1. Accept repository access, clone the private repository, and create a branch from `main`.
+1. Accept repository access, clone the repository, and create a branch from `main`.
 2. Follow the setup guide with your own local operator token and development database. Obtain a Gemini key separately if you need live ticket proposals.
 3. Open the console, review the seeded orders, and run the evaluation matrix. For a live ticket, create its authorized scope, submit the ticket, inspect the pending action, approve or reject it, and compare the audit entry and refund ledger.
 4. Run backend and frontend checks before opening a pull request. Use the existing tests to locate the appropriate regression coverage.
@@ -30,6 +30,13 @@ AetherGuard demonstrates policy enforcement and human review for agent-proposed 
 
 The console, deterministic evaluation, scope enforcement, and approval workflows have automated local coverage. Live Gemini behavior depends on account quota, model availability, and proposal quality. No production payment provider, per-user identity system, or tamper-resistant audit service is configured. The deployment design still needs persistent storage and recovery, independently authenticated operators and reviewers, proxy configuration, and an isolated execution identity. See [Security](../SECURITY.md).
 
+## Hosted demo
+
+`render.yaml` deploys the hackathon demo. Its operator and user passwords (`admin`, `user`) are public on purpose so judges can sign in; anyone with the link has admin access, so use only synthetic data there and change both before any other use. The free plan has no persistent disk, so each restart or redeploy reseeds the database and loses refunds, approvals, and audit history. Behind Render's proxy the ticket rate limit may count all visitors as one client unless `AETHERGUARD_TRUSTED_PROXIES` names the proxy; this has not been verified on Render.
+
 ## Verification for this handover
+
+The [README](../README.md#project-structure) records the latest full local run. The original handover check below is kept as a dated snapshot.
+
 
 A fresh Windows install with Python 3.12 and Node.js 24 completed the frontend tests (14), lint, and production build, then the backend suite (294) and standalone approval tests (6). The backend suite includes SQLite migration and MCP stdio coverage. A loopback smoke test used a disposable database and checked UI serving, health, authentication, and four seeded orders. Live Gemini calls and the container runtime were outside this verification.

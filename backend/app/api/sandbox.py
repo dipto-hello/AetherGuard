@@ -6,6 +6,7 @@ import json
 import uuid
 from app.sandbox.db import get_connection, init_db
 from app.sandbox.service import (
+    find_owned_order,
     get_order,
     list_orders,
     list_refunds,
@@ -54,6 +55,24 @@ def update_paid_amount(order_id: str, req: UpdatePaidAmount):
                              "new_paid": req.paid_amount, "old_remaining": remaining, "new_remaining": new_remaining})),
             )
             return {"order": get_order(conn, order_id)}
+    finally:
+        conn.close()
+
+class FindOrder(BaseModel):
+    order_id: str = Field(..., min_length=1, max_length=64)
+    access_code: str = Field(..., min_length=1, max_length=32)
+
+
+@router.post("/orders/find")
+def find_my_order(req: FindOrder):
+    """Customer lookup: the order number and its code must match, so shoppers see only their own order."""
+    conn = get_connection()
+    try:
+        order = find_owned_order(conn, req.order_id, req.access_code)
+        if order is None:
+            raise HTTPException(404, detail={"code": "ORDER_NOT_FOUND",
+                                             "message": "We could not find an order with that number and code."})
+        return {"order": order}
     finally:
         conn.close()
 

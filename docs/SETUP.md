@@ -31,7 +31,7 @@ Open `http://localhost:5173` and enter the operator token. Vite proxies `/api` t
 | Setting | Behavior |
 | --- | --- |
 | `AETHERGUARD_OPERATOR_TOKEN` | Admin password. Required for protected HTTP routes. Requests fail closed if unset. |
-| `AETHERGUARD_USER_TOKEN` | Optional user-panel password. It can only test refunds: list orders, read rules, create a task scope, process a ticket, and look up an action. Every other route returns 403. |
+| `AETHERGUARD_USER_TOKEN` | Optional user-panel password. It can only request refunds: find one order by its number and order code, read rules, process a ticket for that order, and look up an action. It cannot list orders or create a task scope. Every other route returns 403. |
 | `AETHERGUARD_PUBLIC_REFUNDS` | Optional. When exactly `true`, requests with no password get the user role, so shoppers reach the refund form directly and only staff sign in. A wrong password is still refused. Off by default. |
 | `GEMINI_API_KEY` | Enables live ticket proposals. Missing credentials or failed proposals produce no refund. |
 | `AETHERGUARD_DB_PATH` | Optional SQLite path. Defaults to `backend/data/sandbox.db`. An absolute path outside the clone is suitable for persistent local state. |
@@ -46,4 +46,4 @@ To start a local stdio MCP session, configure a trusted launcher to invoke `pyth
 
 ## Verification
 
-From `frontend/`, run `npm test`, `npm run lint`, and `npm run build`. Build before the backend suite because it checks static serving from `frontend/dist`. From `backend/`, run `python -m pytest -q` and `python -m tests.approval_check` with the virtual environment interpreter. The automated tests exercise local or mocked behavior without a live Gemini key.
+From `frontend/`, run `npm test`, `npm run lint`, and `npm run build`. Build before the backend suite because it checks static serving from `frontend/dist`. From `backend/`, run `python -m pytest -q` and `python -m tests.approval_check` with the virtual environment interpreter. From the repository root, run `node --test demoWeb/test/*.test.mjs` for the demo shop. The automated tests exercise local or mocked behavior without a live Gemini key.

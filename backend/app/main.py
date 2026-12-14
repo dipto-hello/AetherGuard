@@ -55,7 +55,8 @@ async def rate_limit_and_size_guard(request: Request, call_next):
 
     # 2. Rate limiting for AI ticket processing (/api/agent/process-ticket)
     # Active by default in production; allows bypassing during test runs when explicitly set to "1"
-    if request.url.path == "/api/agent/process-ticket" and os.environ.get("PYTEST_CURRENT_TEST_BYPASS_RATELIMIT", "0") != "1":
+    # Order lookups share the budget so order codes cannot be guessed quickly.
+    if request.url.path in ("/api/agent/process-ticket", "/api/sandbox/orders/find") and os.environ.get("PYTEST_CURRENT_TEST_BYPASS_RATELIMIT", "0") != "1":
         client_ip = request.client.host if request.client else "unknown"
         trusted_proxies = {p.strip() for p in os.environ.get("AETHERGUARD_TRUSTED_PROXIES", "127.0.0.1,::1").split(",") if p.strip()}
         if client_ip in trusted_proxies and "x-forwarded-for" in request.headers:

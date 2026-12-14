@@ -11,16 +11,16 @@ A static demo storefront. Shoppers browse, add to cart and place orders. On **My
    python3 -m http.server 5500 -d demoWeb
    ```
 
-3. Open `http://localhost:5500`, go to **My orders**, click **Request refund**. AetherGuard opens with that order selected. Admins sign in at `http://localhost:5173/#admin`.
+3. Open `http://localhost:5500`, go to **My orders**, click **Request refund**. AetherGuard opens with that order and its receipt code filled in, so it finds the order straight away. Admins sign in at `http://localhost:5173/#admin`.
 
 ## Notes
 
-- Only ORD-101 to ORD-104 can be refunded, because they are the orders AetherGuard knows. Orders placed in the shop are kept in the browser (`localStorage`) and show "Refunds open after delivery".
+- Only ORD-101 to ORD-104 can be refunded, because they are the orders AetherGuard knows. Orders placed in the shop are kept in the browser (`localStorage`) and show "Refunds open after delivery". Each seed order shows its synthetic **Order code**, which AetherGuard needs before it will look up or refund the order.
 - Refunds reduce what AetherGuard will still refund on an order. The admin sandbox reset restores the balances.
 - The shop keeps its own copy of the four orders in `shop.js`. A test checks it against `backend/app/sandbox/db.py`.
 
 ## Test
 
 ```bash
-node --test demoWeb/test/
+node --test demoWeb/test/*.test.mjs
 ```

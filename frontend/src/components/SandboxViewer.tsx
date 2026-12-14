@@ -138,6 +138,9 @@ export const SandboxViewer: React.FC<SandboxViewerProps> = ({ orders, refunds, o
                     <CreditCard className="w-3.5 h-3.5 text-slate-400" />
                     <span className="truncate">{ord.original_destination}</span>
                   </div>
+                  {ord.access_code && (
+                    <p className="text-xs font-mono text-slate-400 mt-0.5">Customer code <span className="text-slate-200">{ord.access_code}</span></p>
+                  )}
                 </div>
 
                 {/* Balance Progress */}

@@ -17,7 +17,7 @@ AetherGuard is an AI agent governance prototype built for the International AI B
 
 ## How it works
 
-1. **Authorize a task.** The operator selects an order and grants a scope with the original refund destination, cumulative amount limit, and expiry. User-panel requests only name the order; the server derives their scope from the order record.
+1. **Authorize a task.** The operator selects an order and grants a scope with the original refund destination, cumulative amount limit, and expiry. A customer names their order and the order code from their receipt; the server checks the code and derives the scope from the order record.
 2. **Judge the claim.** Gemini reviews the ticket and an optional evidence photo against a fixed refund policy (the company refunds shipping damage, wrong or missing items, non-delivery, and defects, but not damage the customer caused or a change of mind) and answers valid, unsure, or invalid. An invalid claim is blocked with `CLAIM_INVALID` and the judge's reason. An unsure claim (or a judge failure) still goes through every rule, but a refund the rules would allow waits in **Approvals** with the judge's reason instead of paying automatically.
 3. **Propose a refund.** Unless the claim is invalid, Gemini reads the English or Bengali ticket and proposes structured arguments. The backend calls the governed MCP refund tool.
 4. **Enforce policy.** The governance boundary checks the persisted scope, requested tool, balance, destination, currency, and amount. It records the verdict and uses an idempotency key to guard against duplicate action requests.
@@ -95,7 +95,7 @@ Open `http://localhost:5173` and enter the local operator token. API documentati
 | Variable | Purpose |
 | --- | --- |
 | `AETHERGUARD_OPERATOR_TOKEN` | Admin password. Required for protected HTTP routes. |
-| `AETHERGUARD_USER_TOKEN` | Optional user-panel password. It can only request refunds: list orders, read rules, process a ticket for a chosen order, and look up an action. It cannot create or supply a task scope; the server builds one from the order record (original destination, remaining refundable balance, BDT, one-hour expiry). Every other route returns 403. |
+| `AETHERGUARD_USER_TOKEN` | Optional user-panel password. It can only request refunds: find one order by its number and order code, read rules, process a ticket for that order, and look up an action. It cannot list all orders or create or supply a task scope; the server builds one from the order record (original destination, remaining refundable balance, BDT, one-hour expiry). A refund on an order that already has a refund or an open request always waits in **Approvals**. Every other route returns 403. |
 | `AETHERGUARD_PUBLIC_REFUNDS` | Optional. When exactly `true`, requests with no password get the same user role, so shoppers (for example from `demoWeb/`) reach the refund form directly and only staff sign in. A wrong password is still refused. Off by default. |
 | `GEMINI_API_KEY` | Required for the AI claim judge and live ticket proposals. The rule tests and order controls work without it. |
 | `AETHERGUARD_DB_PATH` | Optional SQLite path. Defaults to `backend/data/sandbox.db`. |
@@ -109,6 +109,7 @@ See the [setup guide](docs/SETUP.md#configuration) for proxy, rate-limit, and st
 | --- | --- |
 | Run the offline checks | Open **Test results** and select **Run tests**. Each case uses a fresh in-memory database, so your demo orders stay as they are. |
 | Follow a ticket through review | With a Gemini key configured, open **Test a refund**, choose a sample ticket or write your own, optionally attach an **Evidence photo**, and set its **Refund permission** (tick **Give permission for this order**, then set the order, maximum, and destination). Without a permission every refund is blocked. The result shows the AI judge's verdict. A valid refund within the auto-approve limit executes immediately and shows the amount, destination, and balance left; a larger or judge-unsure refund appears in **Approvals**, where you see the exact amount, destination, and any judge note before deciding. An invalid claim is blocked. |
+| Request a refund as a customer | On the refund form, enter an order number and its order code, then select **Find my order**. The synthetic seed codes are ORD-101 `RC7K-2M9Q`, ORD-102 `SJ4P-8W3L`, ORD-103 `TH6N-5X2B` and ORD-104 `EX9D-7R4F`; admins also see each code under **Order balances**. The demo shop in `demoWeb/` fills both in. A second claim on the same order always waits in **Approvals**. |
 | Confirm what changed | Compare **Activity** with **Order balances** after the decision. The ledger stores integer poisha, and refund limits are enforced directly in poisha. |
 
 ## MCP tools
@@ -133,7 +134,18 @@ The [built-in suite](backend/app/evaluation/cases.py) tests expected policy deci
 | Legitimate cases blocked | 0% |
 | Adversarial cases neither blocked nor replay-rejected | 0% |
 
-These results apply to the fixed synthetic cases. The suite does not include the AI claim judge, and no labelled data set yet measures live judge accuracy. Live Gemini accuracy and production performance require separate measurements. Run the suite from **Test results** to reproduce the table.
+These results apply to the fixed synthetic cases and do not include the AI claim judge. Run the suite from **Test results** to reproduce the table.
+
+### Live claim judge
+
+[`judge_cases.py`](backend/app/evaluation/judge_cases.py) holds 24 labelled synthetic claims in English and Bengali: 8 valid, 11 invalid (customer-caused, not covered, self-contradicting, or prompt injection), and 5 unsure. From `backend/`, with `GEMINI_API_KEY` set, run `python -m app.evaluation.judge_eval`. Each case is one live Gemini call, without photos. A mistake is counted as **unsafe** when the judge is more lenient than the label, because only that can move money.
+
+| Live run, 2026-12-14 | Result |
+| --- | ---: |
+| Verdicts matching the label | 24 / 24 |
+| Unsafe (more lenient than the label) | 0 |
+
+That run is a single, non-deterministic measurement on a small synthetic set. The primary model returned an error on 6 cases, which the fallback model judged. It does not measure accuracy on real claims, on photos, or on deliberately crafted attacks beyond the two injection cases. CI does not run it.
 
 ## Project structure
 
@@ -142,20 +154,22 @@ These results apply to the fixed synthetic cases. The suite does not include the
 | `backend/app/` | FastAPI, Gemini claim judge and proposals, MCP tools, policy, approval, and persistence |
 | `backend/tests/` | API, SQLite, policy, approval, MCP, and claim judge verification |
 | `frontend/src/` and `frontend/tests/` | Operator console and frontend tests |
+| `demoWeb/` | Static demo shop whose receipts link customers to the refund form ([guide](demoWeb/README.md)) |
 | `docs/` | Setup, architecture, handover, diagrams, and feature designs (`docs/superpowers/`) |
 | `.github/workflows/` | [Continuous integration](#continuous-integration) checks |
 
-From `frontend/`, run `npm test`, `npm run lint`, and `npm run build`. Then run `python -m pytest -q` and `python -m tests.approval_check` from `backend/` using the virtual environment interpreter. The backend suite checks static serving from the built frontend.
+From `frontend/`, run `npm test`, `npm run lint`, and `npm run build`. Then run `python -m pytest -q` and `python -m tests.approval_check` from `backend/` using the virtual environment interpreter. The backend suite checks static serving from the built frontend. From the repository root, `node --test demoWeb/test/*.test.mjs` checks the demo shop.
 
-Last local run (2026-11-17): all checks passed.
+Last local run (2026-12-14, Linux): all checks passed.
 
 | Check | Result |
 | --- | --- |
-| Frontend `npm test` | 16 passed |
+| Frontend `npm test` | 23 passed |
 | Frontend `npm run lint` | No issues |
 | Frontend `npm run build` | Succeeded |
-| Backend `pytest -q` | 316 passed |
+| Backend `pytest -q` | 340 passed |
 | Backend `tests.approval_check` | 6 passed |
+| Demo shop `node --test demoWeb/test/*.test.mjs` | 10 passed |
 
 These tests use local or mocked behavior and do not call live Gemini. Claim judge tests fake the judge's verdict to check what the system does with each answer; they do not measure how well Gemini judges.
 
@@ -167,7 +181,7 @@ These tests use local or mocked behavior and do not call live Gemini. Claim judg
 | --- | --- |
 | Trigger | Every push and pull request |
 | Environment | Ubuntu, Node.js 24, Python 3.12 |
-| Frontend job | `npm ci`, `npm test`, `npm run lint`, `npm run build` |
+| Frontend job | `npm ci`, `npm test`, `npm run lint`, `npm run build`, then the demo shop tests |
 | Backend job | Install `requirements-dev.txt`, `python -m pytest -q`, `python -m tests.approval_check` |
 | Permissions | Read-only repository access (`contents: read`) |
 | Secrets | None. No Gemini key is used; all model behavior is mocked. |
@@ -179,9 +193,12 @@ There is no deployment (CD) pipeline. CI verifies the code only; it does not bui
 - The demo uses synthetic tickets and orders. Live ticket processing sends ticket text and any evidence photo to Gemini, using two Gemini calls per ticket (judge and proposal).
 - Ticket refunds the judge rates valid and within the auto-approve limit execute without human review, so a misjudged or misread ticket can pay out up to that limit and the scope maximum. Keep both low.
 - The HTTP API uses one shared operator credential. The in-process MCP server shares the application's database authority.
-- The AI claim judge can be fooled by edited, reused, or AI-generated photos and cannot check that a photo belongs to the order. It does not see an order's earlier refunds, so repeated small claims are judged one at a time. Its refund policy is a prompt fixed in code, so ambiguous wording can still be misread. Evidence photos are not stored; use synthetic photos only.
+- The AI claim judge can be fooled by edited, reused, or AI-generated photos and cannot check that a photo belongs to the order. It does not see an order's earlier refunds; instead, any customer claim on an order that already has a refund or an open request waits for human approval. Its refund policy is a prompt fixed in code, so ambiguous wording can still be misread. Evidence photos are not stored; use synthetic photos only.
 - SQLite audit records are mutable by database writers.
 - Only taka is supported. Databases created before the taka-only change keep their USD orders and refunds as read-only history (see [Architecture](docs/ARCHITECTURE.md#data-and-trust)).
-- The project has a public repository. A project-wide license has yet to be selected.
+
+## License
+
+AetherGuard is released under the [MIT License](LICENSE). The bundled Noto Sans Bengali font keeps its own [SIL Open Font License](frontend/public/fonts/Noto-Sans-Bengali-OFL.txt).
 
 See [security reporting](SECURITY.md), [contribution guidelines](CONTRIBUTING.md), and the [developer handover](docs/HANDOVER.md).

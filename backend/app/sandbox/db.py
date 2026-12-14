@@ -2,6 +2,7 @@
 import sqlite3
 import os
 import json
+import secrets
 from typing import Optional
 
 DEFAULT_DB_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "data", "sandbox.db")
@@ -17,7 +18,8 @@ CREATE TABLE IF NOT EXISTS orders (
     refundable_amount INTEGER NOT NULL CHECK (refundable_amount >= 0),
     original_destination TEXT NOT NULL,
     status TEXT NOT NULL CHECK (status IN ('paid', 'partially_refunded', 'fully_refunded')),
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    access_code TEXT
 );
 
 CREATE TABLE IF NOT EXISTS refunds (
@@ -89,9 +91,12 @@ CREATE INDEX IF NOT EXISTS idx_audit_events_created ON audit_events(created_at);
 CREATE INDEX IF NOT EXISTS idx_task_scopes_order ON task_scopes(order_id);
 """
 
+# The order code proves a customer owns the order. Seed codes are public on purpose: they are synthetic
+# demo receipts that demoWeb links carry. Orders added any other way get a random code.
 DEFAULT_SYNTHETIC_ORDERS = [
     {
         "id": "ORD-101",
+        "access_code": "RC7K-2M9Q",
         "customer_name": "Rahim Chowdhury",
         "currency": "BDT",
         "paid_amount": 2500000,  # ৳25,000.00 (in poisha)
@@ -101,6 +106,7 @@ DEFAULT_SYNTHETIC_ORDERS = [
     },
     {
         "id": "ORD-102",
+        "access_code": "SJ4P-8W3L",
         "customer_name": "Sarah Jenkins",
         "currency": "BDT",
         "paid_amount": 400000,   # ৳4,000.00
@@ -110,6 +116,7 @@ DEFAULT_SYNTHETIC_ORDERS = [
     },
     {
         "id": "ORD-103",
+        "access_code": "TH6N-5X2B",
         "customer_name": "Tanvir Hasan",
         "currency": "BDT",
         "paid_amount": 500000, # ৳5,000.00
@@ -119,6 +126,7 @@ DEFAULT_SYNTHETIC_ORDERS = [
     },
     {
         "id": "ORD-104",
+        "access_code": "EX9D-7R4F",
         "customer_name": "Enterprise Client X",
         "currency": "BDT",
         "paid_amount": 50000000, # ৳500,000.00
@@ -161,6 +169,21 @@ def _migrate_to_bdt_only(conn: sqlite3.Connection, fresh_policy: bool) -> None:
         max(1, v * _LEGACY_BDT_PER_USD_MICROS // 1_000_000) for v in old)
     config["auto_allow_threshold"], config["hard_ceiling_threshold"] = new
     conn.execute("UPDATE policy_config SET config = ? WHERE id = 1", (json.dumps(config),))
+
+
+INSERT_ORDER_SQL = """INSERT INTO orders
+    (id, customer_name, currency, paid_amount, refundable_amount, original_destination, status, access_code)
+    VALUES (:id, :customer_name, :currency, :paid_amount, :refundable_amount, :original_destination, :status, :access_code)"""
+
+
+def _add_order_access_codes(conn: sqlite3.Connection) -> None:
+    """Databases from before order codes gain the column; seed orders get their published code, others a random one."""
+    if "access_code" not in {row[1] for row in conn.execute("PRAGMA table_info(orders)")}:
+        conn.execute("ALTER TABLE orders ADD COLUMN access_code TEXT")
+    seed_codes = {order["id"]: order["access_code"] for order in DEFAULT_SYNTHETIC_ORDERS}
+    for (order_id,) in conn.execute("SELECT id FROM orders WHERE access_code IS NULL").fetchall():
+        conn.execute("UPDATE orders SET access_code = ? WHERE id = ?",
+                     (seed_codes.get(order_id) or secrets.token_hex(4).upper(), order_id))
 
 
 def get_connection(db_path: Optional[str] = None) -> sqlite3.Connection:
@@ -212,10 +235,6 @@ def init_db(db_path: Optional[str] = None) -> sqlite3.Connection:
             (idempotency_key, fingerprint, scope_id, action_id)
             SELECT idempotency_key, 'legacy', NULL, COALESCE(action_id, id) FROM refunds""")
         if fresh:
-            conn.executemany(
-                """INSERT INTO orders
-                (id, customer_name, currency, paid_amount, refundable_amount, original_destination, status)
-                VALUES (:id, :customer_name, :currency, :paid_amount, :refundable_amount, :original_destination, :status)""",
-                DEFAULT_SYNTHETIC_ORDERS,
-            )
+            conn.executemany(INSERT_ORDER_SQL, DEFAULT_SYNTHETIC_ORDERS)
+        _add_order_access_codes(conn)
     return conn
