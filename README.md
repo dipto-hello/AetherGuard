@@ -194,6 +194,9 @@ There is no deployment (CD) pipeline. CI verifies the code only; it does not bui
 - The AI claim judge can be fooled by edited, reused, or AI-generated photos and cannot check that a photo belongs to the order. It does not see an order's earlier refunds; instead, any customer claim on an order that already has a refund or an open request waits for human approval. Its refund policy is a prompt fixed in code, so ambiguous wording can still be misread. Evidence photos are not stored; use synthetic photos only.
 - SQLite audit records are mutable by database writers.
 - Only taka is supported. Databases created before the taka-only change keep their USD orders and refunds as read-only history (see [Architecture](docs/ARCHITECTURE.md#data-and-trust)).
-- The project has a public repository. A project-wide license has yet to be selected.
+
+## License
+
+AetherGuard is released under the [MIT License](LICENSE). The bundled Noto Sans Bengali font keeps its own [SIL Open Font License](frontend/public/fonts/Noto-Sans-Bengali-OFL.txt).
 
 See [security reporting](SECURITY.md), [contribution guidelines](CONTRIBUTING.md), and the [developer handover](docs/HANDOVER.md).
