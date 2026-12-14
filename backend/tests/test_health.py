@@ -38,3 +38,12 @@ def test_frontend_assets_served():
         asset_res = client.get(asset_path)
         assert asset_res.status_code == 200
         assert len(asset_res.content) > 0
+
+
+def test_demo_shop_served_at_shop():
+    assert client.get("/shop", follow_redirects=False).status_code in (307, 308)
+    page = client.get("/shop/")
+    assert page.status_code == 200 and "Dokan Demo" in page.text
+    for asset in ("app.js", "shop.js", "style.css", "orders.html", "cart.html"):
+        assert client.get(f"/shop/{asset}").status_code == 200, asset
+    assert "frame-ancestors 'none'" in page.headers["content-security-policy"]

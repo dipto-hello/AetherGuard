@@ -3,7 +3,8 @@ import {
   createOrder, isRefundable, parseStored,
 } from './shop.js';
 
-const AETHERGUARD_URL = 'http://localhost:5173';
+// Served by AetherGuard itself (Render, or the backend at /shop/): same site. Run alone on :5500: the Vite dev server.
+const AETHERGUARD_URL = location.port === '5500' ? 'http://localhost:5173' : location.origin;
 
 const load = (key, fallback) => {
   try { return parseStored(localStorage.getItem(key), fallback); } catch { return fallback; }

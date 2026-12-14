@@ -3,7 +3,7 @@ import os
 import time
 from collections import defaultdict
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from app.auth import OperatorAuthMiddleware
 from app.api.sandbox import router as sandbox_router
@@ -115,6 +115,13 @@ async def health_check():
         "service": "aetherguard-governance-engine",
         "version": "0.1.0"
     }
+
+# Demo shop at /shop/, mounted before "/" so the frontend's catch-all does not shadow it.
+default_demo_shop = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "demoWeb"))
+demo_shop = os.environ.get("DEMO_SHOP_PATH", default_demo_shop)
+if os.path.exists(demo_shop):
+    app.add_api_route("/shop", lambda: RedirectResponse("/shop/"), include_in_schema=False)
+    app.mount("/shop", StaticFiles(directory=demo_shop, html=True), name="demo_shop")
 
 # Mount Frontend static files for unified single-port production delivery
 default_frontend_dist = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "frontend", "dist"))

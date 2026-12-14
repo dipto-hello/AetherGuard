@@ -38,6 +38,7 @@ Open `http://localhost:5173` and enter the operator token. Vite proxies `/api` t
 | `AETHERGUARD_RATE_LIMIT_PER_MINUTE` | Ticket-processing request limit. Default 20 per process per client key. |
 | `AETHERGUARD_TRUSTED_PROXIES` | Comma-separated addresses whose forwarded IP header may be used. Set for the actual proxy topology. |
 | `FRONTEND_DIST_PATH` | Optional static frontend directory override. |
+| `DEMO_SHOP_PATH` | Optional demo shop directory, served at `/shop/`. Defaults to `demoWeb/`; the container uses `/demoWeb`. |
 | `AETHERGUARD_AUTHENTICATED_OPERATOR` | Trusted principal injected by the launcher of a stdio MCP session. It must match the persisted scope owner. |
 
 Use Uvicorn flags to choose the bind address and port. With `npm run build` completed, FastAPI can serve `frontend/dist` at startup. The checked-in Dockerfile builds the frontend and runs FastAPI as a non-root user. Initialize the database and configure persistent storage before using a container beyond a disposable smoke test. The container path is `/data/sandbox.db`.
