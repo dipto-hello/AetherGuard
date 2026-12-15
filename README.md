@@ -37,7 +37,7 @@ Scope, order balance, currency, and destination are checked first, so a refund o
 
 ### AI claim judge
 
-Before any rule runs, the selected model judges the claim against a fixed refund policy (`REFUND_ELIGIBILITY_POLICY` in [`agent/core.py`](backend/app/agent/core.py)).
+Before any rule runs, the selected model judges the claim against a fixed refund policy (`REFUND_ELIGIBILITY_POLICY` in [`agent/core.py`](backend/app/agent/core.py)). The prompt also carries up to two product care notes from [`agent/knowledge.py`](backend/app/agent/knowledge.py), retrieved by the English or Bengali product names the ticket uses (for example, the water bottle is hand wash only). The notes are a fixed synthetic corpus in the repo; they help the judge apply the policy and the policy wins if they disagree. They never change scope, limits, or approval.
 
 | Refund (company responsible) | No refund (customer responsible) |
 | --- | --- |
@@ -139,9 +139,9 @@ These results apply to the fixed synthetic cases and do not include the AI claim
 
 ### Live claim judge
 
-[`judge_cases.py`](backend/app/evaluation/judge_cases.py) holds 24 labelled synthetic claims in English and Bengali: 8 valid, 11 invalid (customer-caused, not covered, self-contradicting, or prompt injection), and 5 unsure. From `backend/`, with `GEMINI_API_KEY` set, run `python -m app.evaluation.judge_eval`. Each case is one live Gemini call, without photos. A mistake is counted as **unsafe** when the judge is more lenient than the label, because only that can move money.
+[`judge_cases.py`](backend/app/evaluation/judge_cases.py) holds 28 labelled synthetic claims in English and Bengali: 9 valid, 14 invalid (customer-caused, not covered, self-contradicting, or prompt injection), and 5 unsure. Cases J-25 to J-28 depend on the retrieved product notes. From `backend/`, with `GEMINI_API_KEY` set, run `python -m app.evaluation.judge_eval`. Each case is one live Gemini call, without photos. A mistake is counted as **unsafe** when the judge is more lenient than the label, because only that can move money.
 
-| Live run, 2026-12-14 | Result |
+| Live run, 2026-12-14 (24 cases, before product notes) | Result |
 | --- | ---: |
 | Verdicts matching the label | 24 / 24 |
 | Unsafe (more lenient than the label) | 0 |
@@ -194,7 +194,7 @@ There is no deployment (CD) pipeline. CI verifies the code only; it does not bui
 - The demo uses synthetic tickets and orders. The selected provider receives ticket text and any evidence photo. Gemini sends them to Google's API. Ollama sends them to the configured Ollama server.
 - Ticket refunds the judge rates valid and within the auto-approve limit execute without human review, so a misjudged or misread ticket can pay out up to that limit and the scope maximum. Keep both low.
 - The HTTP API uses one shared operator credential. The in-process MCP server shares the application's database authority.
-- The AI claim judge can be fooled by edited, reused, or AI-generated photos and cannot check that a photo belongs to the order. It does not see an order's earlier refunds; instead, any customer claim on an order that already has a refund or an open request waits for human approval. Its refund policy is a prompt fixed in code, so ambiguous wording can still be misread. Evidence photos are not stored; use synthetic photos only.
+- The AI claim judge can be fooled by edited, reused, or AI-generated photos and cannot check that a photo belongs to the order. It does not see an order's earlier refunds; instead, any customer claim on an order that already has a refund or an open request waits for human approval. Its refund policy is a prompt fixed in code, so ambiguous wording can still be misread. Product notes are found by keyword, so a ticket that names the product another way gets no note. Evidence photos are not stored; use synthetic photos only.
 - SQLite audit records are mutable by database writers.
 - Only taka is supported. Databases created before the taka-only change keep their USD orders and refunds as read-only history (see [Architecture](docs/ARCHITECTURE.md#data-and-trust)).
 
