@@ -9,6 +9,7 @@ os.environ["AETHERGUARD_DB_PATH"] = str(Path(_test_data.name) / "sandbox.db")
 os.environ["AETHERGUARD_OPERATOR_TOKEN"] = "test-only-operator-token"
 os.environ["AETHERGUARD_USER_TOKEN"] = "test-only-user-token"
 os.environ.pop("GEMINI_API_KEY", None)
+os.environ.pop("AETHERGUARD_LLM_PROVIDER", None)
 
 
 @pytest.fixture

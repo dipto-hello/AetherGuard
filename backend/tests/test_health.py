@@ -1,6 +1,9 @@
 import re
+from contextlib import closing
 from fastapi.testclient import TestClient
 from app.main import app
+from app.sandbox.db import get_connection, init_db
+from app.sandbox.service import execute_sandbox_refund
 
 client = TestClient(app, headers={"Authorization": "Bearer test-only-operator-token"})
 
@@ -47,3 +50,20 @@ def test_demo_shop_served_at_shop():
     for asset in ("app.js", "shop.js", "style.css", "orders.html", "cart.html"):
         assert client.get(f"/shop/{asset}").status_code == 200, asset
     assert "frame-ancestors 'none'" in page.headers["content-security-policy"]
+
+
+def test_demo_shop_publishes_only_synthetic_refund_states(tmp_path, monkeypatch):
+    path = str(tmp_path / "shop.db")
+    with closing(init_db(path)) as conn:
+        execute_sandbox_refund(conn, "ORD-105", 75000, "BDT", "card_visa_4242", "shop-full")
+        execute_sandbox_refund(conn, "ORD-102", 10000, "BDT", "card_mc_5555", "shop-partial")
+        with conn:
+            conn.execute("UPDATE orders SET access_code = 'private-receipt' WHERE id = 'ORD-104'")
+
+    monkeypatch.setattr("app.main.get_connection", lambda: get_connection(path))
+    response = TestClient(app).get("/shop/refund-status")
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json() == {
+        "ORD-101": "paid", "ORD-102": "partially_refunded", "ORD-103": "paid", "ORD-105": "fully_refunded",
+    }

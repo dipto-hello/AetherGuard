@@ -2,6 +2,7 @@
 import os
 import time
 from collections import defaultdict
+from contextlib import closing
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -10,6 +11,8 @@ from app.api.sandbox import router as sandbox_router
 from app.api.governance import router as governance_router
 from app.api.agent import router as agent_router
 from app.api.evaluation import router as evaluation_router
+from app.sandbox.db import DEFAULT_SYNTHETIC_ORDERS, get_connection
+from app.sandbox.service import find_owned_order
 
 app = FastAPI(
     title="AetherGuard AgentOps Control Plane",
@@ -117,10 +120,22 @@ async def health_check():
     }
 
 # Demo shop at /shop/, mounted before "/" so the frontend's catch-all does not shadow it.
+def demo_shop_refund_status():
+    """Publish only refund states for the shop's public synthetic receipts."""
+    statuses = {}
+    with closing(get_connection()) as conn:
+        for seed in DEFAULT_SYNTHETIC_ORDERS:
+            order = find_owned_order(conn, seed["id"], seed["access_code"])
+            if order and order["currency"] == seed["currency"]:
+                statuses[seed["id"]] = order["status"]
+    return JSONResponse(statuses, headers={"Cache-Control": "no-store"})
+
+
 default_demo_shop = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "demoWeb"))
 demo_shop = os.environ.get("DEMO_SHOP_PATH", default_demo_shop)
 if os.path.exists(demo_shop):
     app.add_api_route("/shop", lambda: RedirectResponse("/shop/"), include_in_schema=False)
+    app.add_api_route("/shop/refund-status", demo_shop_refund_status, methods=["GET"], include_in_schema=False)
     app.mount("/shop", StaticFiles(directory=demo_shop, html=True), name="demo_shop")
 
 # Mount Frontend static files for unified single-port production delivery

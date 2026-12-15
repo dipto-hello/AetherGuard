@@ -95,8 +95,10 @@ function renderCart() {
 
 function renderOrders() {
   const list = document.querySelector('#orders');
+  const refundViews = [];
   for (const o of [...getOrders(), ...SEED_ORDERS]) {
     const hint = el('p', { className: 'hint', role: 'status' });
+    const badge = el('span', { className: `badge ${isRefundable(o) ? 'ok' : 'wait'}`, textContent: o.status });
     let action;
     // Only seed orders exist in AetherGuard, so only they have a receipt code to send.
     if (isRefundable(o) && o.access_code) {
@@ -108,10 +110,11 @@ function renderOrders() {
     } else {
       action = el('p', { className: 'muted', textContent: isRefundable(o) ? 'This demo order is not in AetherGuard.' : 'Refunds open after delivery.' });
     }
+    if (SEED_ORDERS.includes(o)) refundViews.push({ order: o, badge, action, hint });
     list.append(el('article', { className: 'card order' },
       el('div', { className: 'order-head' },
         el('h2', { textContent: o.id }),
-        el('span', { className: `badge ${isRefundable(o) ? 'ok' : 'wait'}`, textContent: o.status })),
+        badge),
       el('p', { className: 'item', textContent: o.item }),
       el('dl', {},
         el('dt', { textContent: 'Customer' }), el('dd', { textContent: o.customer_name }),
@@ -120,6 +123,28 @@ function renderOrders() {
         ...(o.access_code ? [el('dt', { textContent: 'Order code' }), el('dd', { textContent: o.access_code })] : [])),
       action, hint));
   }
+
+  let pending;
+  async function refreshRefundStatus() {
+    pending?.abort();
+    pending = new AbortController();
+    try {
+      const response = await fetch(`${AETHERGUARD_URL}/shop/refund-status`, { signal: pending.signal });
+      if (!response.ok) return;
+      const statuses = await response.json();
+      for (const { order, badge, action, hint } of refundViews) {
+        const status = statuses[order.id];
+        badge.textContent = status === 'fully_refunded' ? 'Refunded'
+          : status === 'partially_refunded' ? 'Partially refunded' : order.status;
+        action.hidden = status === 'fully_refunded';
+        hint.hidden = action.hidden;
+      }
+    } catch {
+      // Keep the last known status if the shop cannot reach AetherGuard.
+    }
+  }
+  void refreshRefundStatus();
+  window.addEventListener('focus', refreshRefundStatus);
 }
 
 updateCartCount();

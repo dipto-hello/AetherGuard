@@ -18,7 +18,7 @@ The AetherGuard backend serves the shop at `/shop/`: on Render that is `https://
 ## Notes
 
 - Only ORD-101 to ORD-105 can be refunded, because they are the orders AetherGuard knows. Orders placed in the shop are kept in the browser (`localStorage`) and show "Refunds open after delivery". Each seed order shows its synthetic **Order code**, which AetherGuard needs before it will look up or refund the order.
-- Refunds reduce what AetherGuard will still refund on an order. The admin sandbox reset restores the balances.
+- **My orders** marks completed refunds as **Refunded** or **Partially refunded** and refreshes when you return to the page. Fully refunded orders stay listed without a refund button. The admin sandbox reset restores the balances.
 - The shop keeps its own copy of the seed orders in `shop.js`. A test checks it against `backend/app/sandbox/db.py`.
 
 ## Test
