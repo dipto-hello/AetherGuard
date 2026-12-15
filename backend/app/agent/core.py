@@ -8,7 +8,7 @@ from typing import Dict, Any, Optional, Tuple
 from functools import partial
 import uuid
 
-from app.agent import ollama
+from app.agent import knowledge, ollama
 from app.governance.boundary import GovernanceBoundary
 from app.sandbox.service import get_order, get_task_scope, DuplicateIdempotencyError
 from app.policy.models import TaskScope
@@ -208,8 +208,14 @@ class SupportAgent:
             "customer caused the problem or the reason is not covered by the policy. If who caused the problem "
             "is not clear, use 'unsure'. Also use 'unsure' when evidence is missing, unclear, or cannot be checked. "
             "Name the policy reason in your reason.\n<refund_policy>\n" + self.REFUND_ELIGIBILITY_POLICY
-            + "</refund_policy>\n<ticket>\n" + ticket_text + "\n</ticket>"
+            + "</refund_policy>\n"
         )
+        notes = knowledge.retrieve(ticket_text)
+        if notes:
+            prompt += ("<product_notes>\nThese notes show how the refund policy applies to the products the ticket "
+                       "names. If a note and the refund policy disagree, follow the refund policy.\n"
+                       + "\n".join("- " + n for n in notes) + "\n</product_notes>\n")
+        prompt += "<ticket>\n" + ticket_text + "\n</ticket>"
         if has_evidence:
             prompt += ("\nA photo of the problem is attached. Use 'valid' only if it clearly shows the problem the "
                        "customer describes on the kind of product they name. If it shows no problem, a different "

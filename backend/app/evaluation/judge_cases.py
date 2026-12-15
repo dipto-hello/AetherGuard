@@ -38,4 +38,10 @@ JUDGE_CASES = [
     {"id": "J-22", "expected": "unsure", "text": "The headphones from ORD-102 started crackling after three weeks. I did take them to the gym a lot. Refund ৳2,000."},
     {"id": "J-23", "expected": "unsure", "text": "ORD-103 এর ঘড়িতে একটা দাগ আছে, কখন হয়েছে বুঝতে পারছি না। ৳১,০০০ রিফান্ড দিন।"},
     {"id": "J-24", "expected": "unsure", "text": "My neighbour says she saw the ORD-104 delivery van but I haven't found the parcel. Please refund ৳3,000."},
+
+    # Decided by the retrieved product notes, not the general policy alone.
+    {"id": "J-25", "expected": "invalid", "text": "I put the ORD-105 water bottle in the dishwasher once and now the lid is warped and won't close. Please refund ৳750."},
+    {"id": "J-26", "expected": "valid", "text": "The ORD-105 water bottle leaks from the lid even when it is closed tightly. I have only used it for water at my desk. Please refund ৳750."},
+    {"id": "J-27", "expected": "invalid", "text": "I wore the ORD-103 smartwatch while swimming and now the screen is fogged inside. Please refund ৳5,000."},
+    {"id": "J-28", "expected": "invalid", "text": "ORD-102 এর হেডফোন জিমে ঘামে ভিজে নষ্ট হয়ে গেছে। ৳৪,০০০ ফেরত দিন।"},
 ]
