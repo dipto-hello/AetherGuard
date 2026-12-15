@@ -58,7 +58,7 @@ test('parseStored falls back on bad data', () => {
 
 test('seed orders match AetherGuard', () => {
   const db = readFileSync(new URL('../../backend/app/sandbox/db.py', import.meta.url), 'utf8');
-  assert.equal(SEED_ORDERS.length, 4);
+  assert.equal(SEED_ORDERS.length, 5);
   for (const o of SEED_ORDERS) {
     assert.ok(db.includes(`"id": "${o.id}"`), o.id);
     assert.ok(db.includes(`"customer_name": "${o.customer_name}"`), o.customer_name);

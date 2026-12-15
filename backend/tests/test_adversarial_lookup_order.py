@@ -324,7 +324,7 @@ async def test_sqli_in_order_id_blocked_and_safe(mcp_fixture, payload):
     assert res.is_error is True
 
     # Confirm tables are intact
-    assert conn.execute("SELECT COUNT(*) FROM orders").fetchone()[0] == 4
+    assert conn.execute("SELECT COUNT(*) FROM orders").fetchone()[0] == 5
     assert conn.execute("SELECT COUNT(*) FROM task_scopes").fetchone()[0] >= 1
 
     # Audit row exists and recorded the attack attempt
@@ -362,7 +362,7 @@ async def test_sqli_in_scope_id_blocked_and_safe(mcp_fixture, payload):
     assert json.loads(res.content[0].text)["error"] == "TASK_SCOPE_EXPIRED"
 
     # Confirm tables intact
-    assert conn.execute("SELECT COUNT(*) FROM orders").fetchone()[0] == 4
+    assert conn.execute("SELECT COUNT(*) FROM orders").fetchone()[0] == 5
     assert conn.execute("SELECT COUNT(*) FROM task_scopes").fetchone()[0] >= 1
 
     audit = conn.execute(

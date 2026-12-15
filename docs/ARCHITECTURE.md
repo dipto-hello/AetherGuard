@@ -27,4 +27,6 @@ The one-time `bdt_only` migration upgrades databases created when USD was suppor
 
 Each order has an `access_code` that proves a customer owns it. Users find their order through `POST /api/sandbox/orders/find` and never list all orders; that route shares the ticket rate limit. On startup, databases from before this column gain it; seed orders get their published synthetic codes (also printed by `demoWeb/`) and any other order gets a random 8-character code that admins see under **Order balances**. Order data is otherwise unchanged.
 
+The one-time `seed_water_bottle` migration adds the synthetic ORD-105 if that order number is available. Existing orders, balances, refunds, and pending requests are preserved.
+
 The HTTP token and MCP process identity are demo trust boundaries. The in-process MCP client, tool server, and SQLite access share process authority. See [Security](../SECURITY.md) before expanding the trust model.

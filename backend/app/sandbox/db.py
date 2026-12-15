@@ -93,6 +93,17 @@ CREATE INDEX IF NOT EXISTS idx_task_scopes_order ON task_scopes(order_id);
 
 # The order code proves a customer owns the order. Seed codes are public on purpose: they are synthetic
 # demo receipts that demoWeb links carry. Orders added any other way get a random code.
+_WATER_BOTTLE_ORDER = {
+    "id": "ORD-105",
+    "access_code": "WB5T-3K8P",
+    "customer_name": "Nadia Rahman",
+    "currency": "BDT",
+    "paid_amount": 75000,
+    "refundable_amount": 75000,
+    "original_destination": "card_visa_4242",
+    "status": "paid"
+}
+
 DEFAULT_SYNTHETIC_ORDERS = [
     {
         "id": "ORD-101",
@@ -133,7 +144,8 @@ DEFAULT_SYNTHETIC_ORDERS = [
         "refundable_amount": 50000000,
         "original_destination": "wire_swift_chase",
         "status": "paid"
-    }
+    },
+    _WATER_BOTTLE_ORDER,
 ]
 
 # Thresholds were USD cents before taka-only policy. Old defaults map to the new defaults;
@@ -180,7 +192,9 @@ def _add_order_access_codes(conn: sqlite3.Connection) -> None:
     """Databases from before order codes gain the column; seed orders get their published code, others a random one."""
     if "access_code" not in {row[1] for row in conn.execute("PRAGMA table_info(orders)")}:
         conn.execute("ALTER TABLE orders ADD COLUMN access_code TEXT")
-    seed_codes = {order["id"]: order["access_code"] for order in DEFAULT_SYNTHETIC_ORDERS}
+    # A legacy order that already uses the new seed's ID must keep a private code.
+    seed_codes = {order["id"]: order["access_code"] for order in DEFAULT_SYNTHETIC_ORDERS
+                  if order is not _WATER_BOTTLE_ORDER}
     for (order_id,) in conn.execute("SELECT id FROM orders WHERE access_code IS NULL").fetchall():
         conn.execute("UPDATE orders SET access_code = ? WHERE id = ?",
                      (seed_codes.get(order_id) or secrets.token_hex(4).upper(), order_id))
@@ -237,4 +251,7 @@ def init_db(db_path: Optional[str] = None) -> sqlite3.Connection:
         if fresh:
             conn.executemany(INSERT_ORDER_SQL, DEFAULT_SYNTHETIC_ORDERS)
         _add_order_access_codes(conn)
+        if not conn.execute("SELECT 1 FROM schema_migrations WHERE name = 'seed_water_bottle'").fetchone():
+            conn.execute(INSERT_ORDER_SQL + " ON CONFLICT(id) DO NOTHING", _WATER_BOTTLE_ORDER)
+            conn.execute("INSERT INTO schema_migrations (name) VALUES ('seed_water_bottle')")
     return conn
