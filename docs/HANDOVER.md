@@ -7,7 +7,7 @@ AetherGuard demonstrates policy enforcement and human review for agent-proposed 
 | `frontend/src/App.tsx`, `api.ts` | Console, in-memory bearer token, HTTP requests |
 | `frontend/src/components/` | Ticket workflow, approvals, policy, audit, evaluation, and order balance UI |
 | `backend/app/main.py`, `auth.py` | HTTP routing, size limits, ticket rate limit, and operator authentication |
-| `backend/app/agent/core.py`, `tickets.py` | Gemini proposal chain and sample tickets |
+| `backend/app/agent/core.py`, `ollama.py`, `tickets.py` | Model selection, Gemini and Ollama integrations, and sample tickets |
 | `backend/app/governance/mcp_server.py`, `boundary.py` | MCP tools, caller scope checks, verdicts, and governed execution |
 | `backend/app/approval/service.py`, `policy/engine.py` | Exact-action review and deterministic policy |
 | `backend/app/sandbox/db.py`, `service.py` | SQLite schema, synthetic taka orders and refunds, and compatibility migrations |
@@ -15,7 +15,7 @@ AetherGuard demonstrates policy enforcement and human review for agent-proposed 
 ## First working session
 
 1. Accept repository access, clone the repository, and create a branch from `main`.
-2. Follow the setup guide with your own local operator token and development database. Obtain a Gemini key separately if you need live ticket proposals.
+2. Follow the setup guide with your own local operator token and development database. Configure Gemini or Ollama if you need live ticket proposals.
 3. Open the console, review the seeded orders, and run the evaluation matrix. For a live ticket, create its authorized scope, submit the ticket, inspect the pending action, approve or reject it, and compare the audit entry and refund ledger.
 4. Run backend and frontend checks before opening a pull request. Use the existing tests to locate the appropriate regression coverage.
 

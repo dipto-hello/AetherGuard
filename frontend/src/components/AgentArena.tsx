@@ -221,7 +221,7 @@ export const AgentArena: React.FC<AgentArenaProps> = ({
               </select>
             </label>}
             {order && selected && !selected.text && <p role="status" className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm text-amber-900">{selected.unavailable}</p>}
-            {locked && linkedProduct && chosenOrder && (
+            {locked && linkedProduct && order && (
               <div className="flex items-center gap-4 rounded-xl border border-slate-200 bg-slate-50 p-3" aria-label="Your product">
                 {linkedProduct.pic && (
                   <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-white text-4xl border border-slate-200" aria-hidden="true">
@@ -230,8 +230,8 @@ export const AgentArena: React.FC<AgentArenaProps> = ({
                 )}
                 <div className="min-w-0">
                   <p className="font-semibold text-slate-900 break-words">{linkedProduct.item}</p>
-                  <p className="text-sm text-slate-600">Order {chosenOrder.id} · Paid {formatMinor(BigInt(chosenOrder.paid_amount))}</p>
-                  <p className="text-sm text-slate-600">{chosenOrder.customer_name}</p>
+                  <p className="text-sm text-slate-600">Order {order.id} · Paid {formatMinor(BigInt(order.paid_amount))}</p>
+                  <p className="text-sm text-slate-600">{order.customer_name}</p>
                 </div>
               </div>
             )}

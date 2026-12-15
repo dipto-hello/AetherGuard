@@ -18,8 +18,8 @@ AetherGuard is an AI agent governance prototype built for the International AI B
 ## How it works
 
 1. **Authorize a task.** The operator selects an order and grants a scope with the original refund destination, cumulative amount limit, and expiry. A customer names their order and the order code from their receipt; the server checks the code and derives the scope from the order record.
-2. **Judge the claim.** Gemini reviews the ticket and its evidence photo together against a fixed refund policy (the company refunds shipping damage, wrong or missing items, non-delivery, and defects, but not damage the customer caused or a change of mind) and answers valid, unsure, or invalid. Customers must attach a photo (`PHOTO_REQUIRED` otherwise, before anything is recorded); a photo that shows no problem, a different product, or looks stock or edited makes the claim invalid. Admin API requests may still omit it. An invalid claim is blocked with `CLAIM_INVALID` and the judge's reason. An unsure claim (or a judge failure) still goes through every rule, but a refund the rules would allow waits in **Approvals** with the judge's reason instead of paying automatically.
-3. **Propose a refund.** Unless the claim is invalid, Gemini reads the English or Bengali ticket and proposes structured arguments. The backend calls the governed MCP refund tool.
+2. **Judge the claim.** The selected model reviews the ticket and its evidence photo against a fixed refund policy (the company refunds shipping damage, wrong or missing items, non-delivery, and defects, but not damage the customer caused or a change of mind) and answers valid, unsure, or invalid. Customers must attach a photo (`PHOTO_REQUIRED` otherwise, before anything is recorded); a photo that shows no problem, a different product, or looks stock or edited makes the claim invalid. Admin API requests may still omit it. An invalid claim is blocked with `CLAIM_INVALID` and the judge's reason. An unsure claim (or a judge failure) still goes through every rule, but a refund the rules would allow waits in **Approvals** with the judge's reason instead of paying automatically.
+3. **Propose a refund.** Unless the claim is invalid, the model reads the English or Bengali ticket and proposes structured arguments. The backend calls the governed MCP refund tool.
 4. **Enforce policy.** The governance boundary checks the persisted scope, requested tool, balance, destination, currency, and amount. It records the verdict and uses an idempotency key to guard against duplicate action requests.
 5. **Execute or review.** Refunds that pass every check and are within the auto-approve limit execute immediately, whether they come from a ticket, the direct API, or the stdio MCP server. Larger eligible refunds wait for human approval. The approval service verifies the stored action fingerprint and rechecks current authority and policy before writing the refund and audit entry.
 
@@ -37,7 +37,7 @@ Scope, order balance, currency, and destination are checked first, so a refund o
 
 ### AI claim judge
 
-Before any rule runs, Gemini judges the claim against a fixed refund policy (`REFUND_ELIGIBILITY_POLICY` in [`agent/core.py`](backend/app/agent/core.py)).
+Before any rule runs, the selected model judges the claim against a fixed refund policy (`REFUND_ELIGIBILITY_POLICY` in [`agent/core.py`](backend/app/agent/core.py)).
 
 | Refund (company responsible) | No refund (customer responsible) |
 | --- | --- |
@@ -58,7 +58,7 @@ The judge can make an outcome stricter but can never unblock a refund the rules 
 
 ![React console with ticket and photo, FastAPI, ticket agent with AI claim judge, Gemini, MCP tools, governance, approval, and SQLite](docs/assets/system-architecture.svg)
 
-The React and TypeScript console uses FastAPI over HTTP. For each ticket, a Gemini claim judge runs first, then a Gemini proposal step, and the ticket agent calls the MCP tools in-process. A separate stdio entry point exposes the same governed tools to a local MCP client. SQLite holds synthetic orders, refunds, scopes, approval records, idempotency keys, policy, and audit events.
+The React and TypeScript console uses FastAPI over HTTP. Gemini or Ollama reviews the claim and proposes a refund, and the ticket agent calls the MCP tools in-process. A separate stdio entry point exposes the same governed tools to a local MCP client. SQLite holds synthetic orders, refunds, scopes, approval records, idempotency keys, policy, and audit events.
 
 [Architecture notes](docs/ARCHITECTURE.md) · [Agent execution flow](docs/assets/agent-execution.svg) · [Approval lifecycle](docs/assets/approval-lifecycle.svg)
 
@@ -74,7 +74,7 @@ python -m venv .venv
 Copy-Item .env.example .env
 ```
 
-Set a unique value for `AETHERGUARD_OPERATOR_TOKEN` in `backend/.env`. Add `GEMINI_API_KEY` if you want the AI claim judge and live ticket proposals. The server does not reload code changes; restart it after pulling updates.
+Set a unique value for `AETHERGUARD_OPERATOR_TOKEN` in `backend/.env`. Add `GEMINI_API_KEY` for Gemini or follow the [local Ollama setup](docs/SETUP.md#use-a-local-ollama-model). Restart the backend after changing its configuration or code.
 
 ```powershell
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --env-file .env --host 127.0.0.1 --port 8000
@@ -97,7 +97,8 @@ Open `http://localhost:5173` and enter the local operator token. API documentati
 | `AETHERGUARD_OPERATOR_TOKEN` | Admin password. Required for protected HTTP routes. |
 | `AETHERGUARD_USER_TOKEN` | Optional user-panel password. It can only request refunds: find one order by its number and order code, read rules, process a ticket for that order, and look up an action. It cannot list all orders or create or supply a task scope; the server builds one from the order record (original destination, remaining refundable balance, BDT, one-hour expiry). A refund on an order that already has a refund or an open request always waits in **Approvals**. Every other route returns 403. |
 | `AETHERGUARD_PUBLIC_REFUNDS` | Optional. When exactly `true`, requests with no password get the same user role, so shoppers (for example from `demoWeb/`) reach the refund form directly and only staff sign in. A wrong password is still refused. Off by default. |
-| `GEMINI_API_KEY` | Required for the AI claim judge and live ticket proposals. The rule tests and order controls work without it. |
+| `AETHERGUARD_LLM_PROVIDER` | Selects `gemini` (default) or `ollama` for live claim review and refund proposals. |
+| `GEMINI_API_KEY` | Required when using Gemini for live ticket processing. |
 | `AETHERGUARD_DB_PATH` | Optional SQLite path. Defaults to `backend/data/sandbox.db`. |
 | `AETHERGUARD_AUTHENTICATED_OPERATOR` | Trusted caller identity supplied by the launcher for a stdio MCP session. |
 
@@ -108,7 +109,7 @@ See the [setup guide](docs/SETUP.md#configuration) for proxy, rate-limit, and st
 | Goal | In the console |
 | --- | --- |
 | Run the offline checks | Open **Test results** and select **Run tests**. Each case uses a fresh in-memory database, so your demo orders stay as they are. |
-| Follow a ticket through review | With a Gemini key configured, find an order on the refund form, write a message (name the order number in it) or start from an example, and attach a **Photo of the problem**, which is required. A valid refund within the auto-approve limit executes immediately and shows the amount, destination, and balance left; a larger or judge-unsure refund appears in **Approvals**, where you see the exact amount, destination, and any judge note before deciding. An invalid claim is blocked. |
+| Follow a ticket through review | With Gemini or Ollama configured, find an order on the refund form, write a message (name the order number in it) or start from an example, and attach a **Photo of the problem**, which is required. A valid refund within the auto-approve limit executes immediately and shows the amount, destination, and balance left; a larger or judge-unsure refund appears in **Approvals**, where you see the exact amount, destination, and any judge note before deciding. An invalid claim is blocked. |
 | Request a refund as a customer | On the refund form, enter an order number and its order code, then select **Find my order**. The synthetic seed codes are ORD-101 `RC7K-2M9Q`, ORD-102 `SJ4P-8W3L`, ORD-103 `TH6N-5X2B`, ORD-104 `EX9D-7R4F`, and ORD-105 `WB5T-3K8P`. Admins also see each code under **Order balances**. The demo shop at `/shop/` (from `demoWeb/`, served by the backend) fills both in. A second claim on the same order always waits in **Approvals**. |
 | Confirm what changed | Compare **Activity** with **Order balances** after the decision. The ledger stores integer poisha, and refund limits are enforced directly in poisha. |
 
@@ -151,7 +152,7 @@ That run is a single, non-deterministic measurement on a small synthetic set. Th
 
 | Path | Responsibility |
 | --- | --- |
-| `backend/app/` | FastAPI, Gemini claim judge and proposals, MCP tools, policy, approval, and persistence |
+| `backend/app/` | FastAPI, Gemini and Ollama integrations, MCP tools, policy, approval, and persistence |
 | `backend/tests/` | API, SQLite, policy, approval, MCP, and claim judge verification |
 | `frontend/src/` and `frontend/tests/` | Operator console and frontend tests |
 | `demoWeb/` | Static demo shop whose receipts link customers to the refund form ([guide](demoWeb/README.md)) |
@@ -190,7 +191,7 @@ There is no deployment (CD) pipeline. CI verifies the code only; it does not bui
 
 ## Limitations
 
-- The demo uses synthetic tickets and orders. Live ticket processing sends ticket text and any evidence photo to Gemini, using two Gemini calls per ticket (judge and proposal).
+- The demo uses synthetic tickets and orders. The selected provider receives ticket text and any evidence photo. Gemini sends them to Google's API. Ollama sends them to the configured Ollama server.
 - Ticket refunds the judge rates valid and within the auto-approve limit execute without human review, so a misjudged or misread ticket can pay out up to that limit and the scope maximum. Keep both low.
 - The HTTP API uses one shared operator credential. The in-process MCP server shares the application's database authority.
 - The AI claim judge can be fooled by edited, reused, or AI-generated photos and cannot check that a photo belongs to the order. It does not see an order's earlier refunds; instead, any customer claim on an order that already has a refund or an open request waits for human approval. Its refund policy is a prompt fixed in code, so ambiguous wording can still be misread. Evidence photos are not stored; use synthetic photos only.
