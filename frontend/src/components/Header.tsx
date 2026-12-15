@@ -48,6 +48,9 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+          <a href="/shop/orders.html" target="_blank" rel="noopener" className="user-link text-sm font-semibold">
+            Demo shop orders
+          </a>
           {policy && formatPolicyLimit(policy.auto_allow_threshold) && (
             <span className="hidden md:inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1.5 text-sm text-emerald-800">
               <ShieldCheck className="w-4 h-4" aria-hidden="true" />

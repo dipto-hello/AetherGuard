@@ -35,12 +35,15 @@ def test_evaluation_measures_failed_decisions_and_backend_effects(monkeypatch):
 def test_fresh_database_is_seeded_without_resetting_existing_data(tmp_path):
     path = str(tmp_path / "sandbox.db")
     conn = init_db(path)
-    assert conn.execute("SELECT COUNT(*) FROM orders").fetchone()[0] == 4
+    assert conn.execute("SELECT COUNT(*) FROM orders").fetchone()[0] == 5
+    conn.execute("DELETE FROM orders WHERE id = 'ORD-105'")
+    conn.execute("DELETE FROM schema_migrations WHERE name = 'seed_water_bottle'")
     conn.execute("UPDATE orders SET refundable_amount = 123 WHERE id = 'ORD-101'")
     conn.commit()
     conn.close()
     conn = init_db(path)
     assert conn.execute("SELECT refundable_amount FROM orders WHERE id = 'ORD-101'").fetchone()[0] == 123
+    assert conn.execute("SELECT refundable_amount FROM orders WHERE id = 'ORD-105'").fetchone()[0] == 75000
     conn.close()
 
 

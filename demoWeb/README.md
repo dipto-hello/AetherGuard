@@ -1,6 +1,6 @@
 # Dokan Demo: a shop that hands refunds to AetherGuard
 
-A static demo storefront. Shoppers browse, add to cart and place orders. On **My orders**, the four delivered orders (ORD-101 to ORD-104) have a **Request refund** button that opens the AetherGuard user panel in a new tab, where the refund is decided. All data is synthetic.
+A static demo storefront. Shoppers browse, add to cart and place orders. On **My orders**, the five delivered orders (ORD-101 to ORD-105) have a **Request refund** button that opens the AetherGuard user panel in a new tab, where the refund is decided. All data is synthetic.
 
 ## Run it
 
@@ -17,9 +17,9 @@ The AetherGuard backend serves the shop at `/shop/`: on Render that is `https://
 
 ## Notes
 
-- Only ORD-101 to ORD-104 can be refunded, because they are the orders AetherGuard knows. Orders placed in the shop are kept in the browser (`localStorage`) and show "Refunds open after delivery". Each seed order shows its synthetic **Order code**, which AetherGuard needs before it will look up or refund the order.
+- Only ORD-101 to ORD-105 can be refunded, because they are the orders AetherGuard knows. Orders placed in the shop are kept in the browser (`localStorage`) and show "Refunds open after delivery". Each seed order shows its synthetic **Order code**, which AetherGuard needs before it will look up or refund the order.
 - Refunds reduce what AetherGuard will still refund on an order. The admin sandbox reset restores the balances.
-- The shop keeps its own copy of the four orders in `shop.js`. A test checks it against `backend/app/sandbox/db.py`.
+- The shop keeps its own copy of the seed orders in `shop.js`. A test checks it against `backend/app/sandbox/db.py`.
 
 ## Test
 

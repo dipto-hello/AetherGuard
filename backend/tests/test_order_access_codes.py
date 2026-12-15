@@ -11,11 +11,9 @@ def test_upgrade_adds_codes_and_keeps_orders(tmp_path):
     # Rebuild orders the way it was before the access_code column existed.
     conn = sqlite3.connect(path)
     with conn:
-        conn.execute("PRAGMA foreign_keys = OFF")
-        conn.execute("CREATE TABLE old_orders AS SELECT id, customer_name, currency, paid_amount, refundable_amount, "
-                     "original_destination, status, created_at FROM orders")
-        conn.execute("DROP TABLE orders")
-        conn.execute("ALTER TABLE old_orders RENAME TO orders")
+        conn.execute("DELETE FROM orders WHERE id = 'ORD-105'")
+        conn.execute("DELETE FROM schema_migrations WHERE name = 'seed_water_bottle'")
+        conn.execute("ALTER TABLE orders DROP COLUMN access_code")
         conn.execute("INSERT INTO orders (id, customer_name, currency, paid_amount, refundable_amount, original_destination, status) "
                      "VALUES ('ORD-900', 'Added later', 'BDT', 1000, 600, 'card_x', 'partially_refunded')")
     conn.close()

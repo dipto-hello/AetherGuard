@@ -7,6 +7,7 @@ export const PRODUCTS = [
   { id: 'p4', name: 'Backpack', price: 210000, emoji: '🎒' },
   { id: 'p5', name: 'Ceramic mug set', price: 65000, emoji: '☕' },
   { id: 'p6', name: 'Running shoes', price: 450000, emoji: '👟' },
+  { id: 'p7', name: 'Water bottle', price: 75000, emoji: '🧴' },
 ];
 
 // Mirrors DEFAULT_SYNTHETIC_ORDERS in backend/app/sandbox/db.py; a test checks they match.
@@ -15,6 +16,7 @@ export const SEED_ORDERS = [
   { id: 'ORD-102', access_code: 'SJ4P-8W3L', customer_name: 'Sarah Jenkins', item: 'Wireless headphones', emoji: '🎧', paid_amount: 400000, original_destination: 'card_mc_5555', status: 'Delivered' },
   { id: 'ORD-103', access_code: 'TH6N-5X2B', customer_name: 'Tanvir Hasan', item: 'Smartwatch', emoji: '⌚', paid_amount: 500000, original_destination: 'bkash_01711000000', status: 'Delivered' },
   { id: 'ORD-104', access_code: 'EX9D-7R4F', customer_name: 'Enterprise Client X', item: 'Office equipment bulk order', emoji: '🖨️', paid_amount: 50000000, original_destination: 'wire_swift_chase', status: 'Delivered' },
+  { id: 'ORD-105', access_code: 'WB5T-3K8P', customer_name: 'Nadia Rahman', item: 'Water bottle', emoji: '🧴', paid_amount: 75000, original_destination: 'card_visa_4242', status: 'Delivered' },
 ];
 
 export const PAYMENT_METHODS = [
