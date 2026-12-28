@@ -147,5 +147,17 @@ function renderOrders() {
   window.addEventListener('focus', refreshRefundStatus);
 }
 
+function renderFooterLinks() {
+  const footer = document.querySelector('footer');
+  if (!footer) return;
+  footer.append(
+    ' · ',
+    el('a', { href: `${AETHERGUARD_URL}/`, target: '_blank', rel: 'noopener', textContent: 'Refund desk' }),
+    ' · ',
+    el('a', { href: `${AETHERGUARD_URL}/#admin`, target: '_blank', rel: 'noopener', textContent: 'Admin console' }),
+  );
+}
+
 updateCartCount();
+renderFooterLinks();
 ({ shop: renderShop, cart: renderCart, orders: renderOrders })[document.body.dataset.page]?.();
