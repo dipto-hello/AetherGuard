@@ -4,7 +4,7 @@ import uuid
 from contextlib import nullcontext
 from typing import Optional, Dict, Any, List
 import hmac
-from .db import DEFAULT_SYNTHETIC_ORDERS, INSERT_ORDER_SQL
+from .db import DEFAULT_SYNTHETIC_ORDERS, DEFAULT_TOOL_POLICIES, INSERT_ORDER_SQL
 
 class SandboxError(Exception):
     """Base exception for sandbox operations"""
@@ -29,6 +29,20 @@ def reset_synthetic_data(conn: sqlite3.Connection) -> None:
         conn.execute("DELETE FROM task_scopes;")
         conn.execute("DELETE FROM refunds;")
         conn.execute("DELETE FROM orders;")
+        conn.execute("DELETE FROM trace_spans;")
+        conn.execute("DELETE FROM agent_traces;")
+        conn.execute(
+            "UPDATE circuit_breakers SET state = 'closed', consecutive_failures = 0, "
+            "tripped_reason = NULL, tripped_at = NULL;"
+        )
+        conn.executemany(
+            """INSERT INTO tool_policies
+               (tool_name, description, risk_tier, mode, max_calls_per_minute,
+                max_cost_micros_per_hour, enabled, built_in)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(tool_name) DO NOTHING""",
+            DEFAULT_TOOL_POLICIES,
+        )
         conn.executemany(INSERT_ORDER_SQL, DEFAULT_SYNTHETIC_ORDERS)
 
 def get_order(conn: sqlite3.Connection, order_id: str) -> Optional[Dict[str, Any]]:

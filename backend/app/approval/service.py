@@ -92,26 +92,30 @@ def decide_approval(
             )
 
         if decision == "approve":
-            if action["tool"] != "refund_order":
-                raise ApprovalError("Unsupported pending action")
-            scope = get_task_scope(conn, action["task_scope_id"]) if action.get("task_scope_id") else None
-            if not scope:
-                raise ApprovalError("Bound task scope is missing")
-            try:
-                task_scope = TaskScope(**scope)
-                if task_scope.is_expired():
-                    raise ScopeExpiredError(f"Bound task scope {action['task_scope_id']} has expired")
-                order = get_order(conn, arguments.get("order_id")) if action["tool"] == "refund_order" else None
-                verdict, policy_reason = evaluate_policy(
-                    action["tool"], arguments, order, task_scope, policy_config)
-            except ApprovalError:
-                raise
-            except Exception as exc:
-                raise ApprovalError("Current scope or policy could not be validated") from exc
-            if verdict == PolicyVerdict.BLOCKED:
-                raise ApprovalError(f"Current policy blocks approval: {policy_reason}")
-            if scope_refunded_amount(conn, task_scope.scope_id) + arguments['amount'] > task_scope.max_amount:
-                raise ApprovalError("Current scope maximum would be exceeded by total refunds")
+            if action["tool"] == "refund_order":
+                scope = get_task_scope(conn, action["task_scope_id"]) if action.get("task_scope_id") else None
+                if not scope:
+                    raise ApprovalError("Bound task scope is missing")
+                try:
+                    task_scope = TaskScope(**scope)
+                    if task_scope.is_expired():
+                        raise ScopeExpiredError(f"Bound task scope {action['task_scope_id']} has expired")
+                    order = get_order(conn, arguments.get("order_id"))
+                    verdict, policy_reason = evaluate_policy(
+                        action["tool"], arguments, order, task_scope, policy_config)
+                except ApprovalError:
+                    raise
+                except Exception as exc:
+                    raise ApprovalError("Current scope or policy could not be validated") from exc
+                if verdict == PolicyVerdict.BLOCKED:
+                    raise ApprovalError(f"Current policy blocks approval: {policy_reason}")
+                if scope_refunded_amount(conn, task_scope.scope_id) + arguments['amount'] > task_scope.max_amount:
+                    raise ApprovalError("Current scope maximum would be exceeded by total refunds")
+            else:
+                from app.observability.telemetry import get_tool_policy
+                tool_policy = get_tool_policy(conn, action["tool"])
+                if tool_policy is None or not tool_policy["enabled"] or tool_policy["mode"] == "block":
+                    raise ApprovalError("Unsupported or blocked pending action")
 
         audit_id = f"audit_{uuid.uuid4().hex[:12]}"
 
@@ -164,14 +168,14 @@ def decide_approval(
                 )
 
             refund = None
+            requests = conn.execute(
+                'SELECT idempotency_key, fingerprint, scope_id FROM action_requests WHERE action_id = ?',
+                (action_id,),
+            ).fetchall()
+            if (len(requests) != 1 or requests[0]['fingerprint'] != action['fingerprint']
+                    or requests[0]['scope_id'] != action['task_scope_id']):
+                raise ApprovalError('Original action request is missing or does not match approval')
             if action["tool"] == "refund_order":
-                requests = conn.execute(
-                    'SELECT idempotency_key, fingerprint, scope_id FROM action_requests WHERE action_id = ?',
-                    (action_id,),
-                ).fetchall()
-                if (len(requests) != 1 or requests[0]['fingerprint'] != action['fingerprint']
-                        or requests[0]['scope_id'] != action['task_scope_id']):
-                    raise ApprovalError('Original action request is missing or does not match approval')
                 idempotency_key = requests[0]['idempotency_key']
                 refund = execute_sandbox_refund(
                     conn=conn,

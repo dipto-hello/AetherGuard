@@ -9,11 +9,11 @@
 ![React 19](https://img.shields.io/badge/React-19-7dd3fc?logo=react&logoColor=white&labelColor=090D16)
 ![SQLite](https://img.shields.io/badge/SQLite-synthetic_ledger-7dd3fc?logo=sqlite&logoColor=white&labelColor=090D16)
 
-AetherGuard is an AI agent governance prototype built for the International AI Builders Congress 2026 hackathon. It uses synthetic support tickets, evidence photos, and a SQLite refund ledger to show how a customer claim is judged by AI, turned into a refund proposal, and then becomes a policy decision, a human approval, or a blocked action.
+AetherGuard is a general **AgentOps & Observability Gateway** with an end-to-end **BDT e-commerce refund desk** as its reference workflow. It demonstrates how AI agents calling consequential tools can be governed at runtime through a pluggable tool policy registry, deterministic scope/policy enforcement, human approvals with cryptographic action fingerprints, non-PII execution traces (exportable as OTLP/JSON), and automated circuit breakers.
 
 ![AetherGuard refund rule tests showing 10 of 10 cases passed and zero unexpected balance changes](docs/assets/evaluation-console.png)
 
-[Quick start](#quick-start) · [Try the demo](#try-the-demo) · [MCP tools](#mcp-tools) · [Evaluation](#evaluation) · [Developer handover](docs/HANDOVER.md)
+[Quick start](#quick-start) · [3-minute demo flow](#3-minute-demo-flow-deploy--trace--failure--controlled-recovery) · [AgentOps gateway](#agentops-gateway--observability) · [Comparison](#how-it-compares) · [Benchmark & business model](docs/AGENTOPS_BENCHMARK_AND_BUSINESS.md) · [Developer handover](docs/HANDOVER.md)
 
 ## How it works
 
@@ -103,6 +103,34 @@ Open `http://localhost:5173` and enter the local operator token. API documentati
 | `AETHERGUARD_AUTHENTICATED_OPERATOR` | Trusted caller identity supplied by the launcher for a stdio MCP session. |
 
 See the [setup guide](docs/SETUP.md#configuration) for proxy, rate-limit, and static-file settings.
+
+## AgentOps Gateway & Observability
+
+Beyond the BDT refund reference workflow, the admin console (`/#admin`) provides a general AgentOps control plane backed by `/api/agentops/*` (admin-only):
+
+- **Tool Gateway & Policy Registry (`/api/agentops/tools`, `/api/agentops/simulate`):** Register any custom tool (e.g., `issue_store_credit`) with a risk tier (`low`, `medium`, `high`, `critical`), runtime enforcement mode (`allow`, `approval_required`, `block`), per-minute call cap, and hourly cost limit. Built-in tools cover `refund_order`, `lookup_order`, `send_customer_email`, `update_crm_note`, and `export_bulk_records`. Unregistered tools fail closed (`BLOCKED`).
+- **Unified Approval Desk:** Actions held by either the refund engine or the general Tool Gateway appear in **Approvals** with SHA-256 argument fingerprints and atomic single-use execution.
+- **Observability & OTLP Export (`/api/agentops/metrics`, `/api/agentops/traces`, `/api/agentops/traces/export/otlp`):** Every governed tool call and ticket run records non-PII `agent_traces` and ordered `trace_spans` (`claim_judge`, `llm_proposal`, `policy_firewall`, or `circuit_breaker_check`, `policy_firewall`, `tool_execution`). The dashboard reports verdict counts, p50/p95 latency, estimated token usage, estimated integer micro-USD cost, per-tool breakdown, and downloadable OTLP/JSON traces.
+- **Automated Circuit Breakers & Kill Switch (`/api/agentops/circuit-breakers/*`):** Each agent ID tracks consecutive failures and hourly cost spend. Reaching `failure_threshold` automatically opens the breaker and halts subsequent calls (including normally allowed tools) with `CIRCUIT_BREAKER_OPEN`. Operators can also trigger an emergency manual trip on `support-agent` (stopping LLM ticket calls before spending quota) and reset to recover.
+
+## 3-Minute Demo Flow (`Deploy → trace → failure → controlled recovery`)
+
+1. **Deploy & Baseline:** Open the deployed service (or `http://localhost:5173/#admin`), sign in, and open **Observability** to show live p50/p95 latency, verdict counts, and `CLOSED` circuit breakers.
+2. **Normal Trace (`Allow`):** Open **Tool gateway**, select the **Safe CRM note (Allow)** preset, and invoke it. Show `ALLOWED`, latency, and the new span waterfall inside **Observability**.
+3. **Failure (`Block` + Auto-Trip):** Set a low threshold (`2`) on a test agent in **Observability**, then invoke **Bulk export (Block)** twice in **Tool gateway**. Show deterministic server-side blocks and the circuit breaker automatically flipping to `OPEN`, halting even allowed calls.
+4. **Controlled Recovery (`HITL` + Reset):** Reset the breaker in **Observability**, then invoke **Outbound email (Approval)** (or submit a large/repeat BDT refund from `/`). Review the exact action arguments and fingerprint in **Approvals**, approve it, and export the trace via **Export OTLP JSON**.
+
+## How It Compares
+
+| Focus | LangSmith / AgentOps.ai / Helicone | AetherGuard |
+| --- | --- | --- |
+| Primary role | Logging, tracing, evaluation, cost dashboards | Pre-execution tool governance + built-in tracing |
+| Runtime tool blocking | Mostly observational / SDK-level | Server-side fail-closed registry & scope checks |
+| Human-in-the-loop approval | External workflow needed | Built-in single-use approval with SHA-256 fingerprint |
+| Circuit breaker & kill switch | Alerts / rate limits | Automatic per-agent failure/cost halt + manual reset |
+| Deployment | SaaS / enterprise self-host | MIT-licensed single Dockerfile |
+
+See [AgentOps Benchmark, Comparison & Commercial Model](docs/AGENTOPS_BENCHMARK_AND_BUSINESS.md) for full comparison, unit economics projections, and production roadmap.
 
 ## Try the demo
 
