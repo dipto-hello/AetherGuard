@@ -21,7 +21,40 @@ app = FastAPI(
 )
 
 _RATE_LIMITS = defaultdict(list)
+_LOOKUP_RATE_LIMITS = defaultdict(list)
+_RATE_LIMIT_PRUNE_THRESHOLD = 1000
 MAX_REQUEST_SIZE = 1_048_576  # 1 MB maximum payload limit
+
+
+def _resolve_client_ip(request: Request) -> str:
+    client_ip = request.client.host if request.client else "unknown"
+    trusted_proxies = {p.strip() for p in os.environ.get("AETHERGUARD_TRUSTED_PROXIES", "127.0.0.1,::1").split(",") if p.strip()}
+    if (client_ip in trusted_proxies or "*" in trusted_proxies) and "x-forwarded-for" in request.headers:
+        forwarded = request.headers["x-forwarded-for"].split(",")[0].strip()
+        if forwarded:
+            client_ip = forwarded
+    return client_ip
+
+
+def _prune_rate_limits(buckets, now: float, window: float) -> None:
+    if len(buckets) <= _RATE_LIMIT_PRUNE_THRESHOLD:
+        return
+    stale = [ip for ip, timestamps in buckets.items() if not any(now - t < window for t in timestamps)]
+    for ip in stale:
+        del buckets[ip]
+
+
+def _check_rate_limit(buckets, client_ip: str, max_rpm: int, now: float, window: float = 60.0) -> bool:
+    _prune_rate_limits(buckets, now, window)
+    recent = [t for t in buckets.get(client_ip, []) if now - t < window]
+    if not recent:
+        buckets.pop(client_ip, None)
+    if len(recent) >= max_rpm:
+        buckets[client_ip] = recent
+        return False
+    recent.append(now)
+    buckets[client_ip] = recent
+    return True
 
 @app.middleware('http')
 async def rate_limit_and_size_guard(request: Request, call_next):
@@ -56,30 +89,29 @@ async def rate_limit_and_size_guard(request: Request, call_next):
             chunks.append(chunk)
         request._body = b"".join(chunks)
 
-    # 2. Rate limiting for AI ticket processing (/api/agent/process-ticket)
+    # 2. Rate limiting for AI ticket processing (/api/agent/process-ticket) and order lookups
     # Active by default in production; allows bypassing during test runs when explicitly set to "1"
     # Order lookups share the budget so order codes cannot be guessed quickly.
-    if request.url.path in ("/api/agent/process-ticket", "/api/sandbox/orders/find") and os.environ.get("PYTEST_CURRENT_TEST_BYPASS_RATELIMIT", "0") != "1":
-        client_ip = request.client.host if request.client else "unknown"
-        trusted_proxies = {p.strip() for p in os.environ.get("AETHERGUARD_TRUSTED_PROXIES", "127.0.0.1,::1").split(",") if p.strip()}
-        if client_ip in trusted_proxies and "x-forwarded-for" in request.headers:
-            forwarded = request.headers["x-forwarded-for"].split(",")[0].strip()
-            if forwarded:
-                client_ip = forwarded
-        now = time.time()
-        window = 60.0
-        max_rpm = int(os.environ.get("AETHERGUARD_RATE_LIMIT_PER_MINUTE", 20))
-        
-        _RATE_LIMITS[client_ip] = [t for t in _RATE_LIMITS[client_ip] if now - t < window]
-        if not _RATE_LIMITS[client_ip]:
-            del _RATE_LIMITS[client_ip]
-        if len(_RATE_LIMITS[client_ip]) >= max_rpm:
-            return JSONResponse(
-                status_code=429,
-                content={"detail": "Too Many Requests: Rate limit exceeded. Please wait before retrying."},
-                headers={"Retry-After": "60"}
-            )
-        _RATE_LIMITS[client_ip].append(now)
+    if os.environ.get("PYTEST_CURRENT_TEST_BYPASS_RATELIMIT", "0") != "1":
+        path = request.url.path
+        if path in ("/api/agent/process-ticket", "/api/sandbox/orders/find"):
+            client_ip = _resolve_client_ip(request)
+            max_rpm = int(os.environ.get("AETHERGUARD_RATE_LIMIT_PER_MINUTE", 20))
+            if not _check_rate_limit(_RATE_LIMITS, client_ip, max_rpm, time.time()):
+                return JSONResponse(
+                    status_code=429,
+                    content={"detail": "Too Many Requests: Rate limit exceeded. Please wait before retrying."},
+                    headers={"Retry-After": "60"}
+                )
+        elif path == "/api/governance/actions/lookup":
+            client_ip = _resolve_client_ip(request)
+            max_lookup_rpm = int(os.environ.get("AETHERGUARD_LOOKUP_RATE_LIMIT_PER_MINUTE", 60))
+            if not _check_rate_limit(_LOOKUP_RATE_LIMITS, client_ip, max_lookup_rpm, time.time()):
+                return JSONResponse(
+                    status_code=429,
+                    content={"detail": "Too Many Requests: Rate limit exceeded. Please wait before retrying."},
+                    headers={"Retry-After": "60"}
+                )
 
     return await call_next(request)
 
@@ -101,7 +133,9 @@ async def security_headers(request, call_next):
             "object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
         )
     else:
-        response.headers['Content-Security-Policy'] = "default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+        response.headers['Content-Security-Policy'] = (
+            "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+        )
     if request.url.path == '/api' or request.url.path.startswith('/api/'):
         response.headers['Cache-Control'] = 'no-store'
     return response
@@ -116,7 +150,11 @@ async def health_check():
     return {
         "status": "healthy",
         "service": "aetherguard-governance-engine",
-        "version": "0.1.0"
+        "version": "0.1.0",
+        "demo_admin_hint": (
+            os.environ.get("AETHERGUARD_OPERATOR_TOKEN") == "admin"
+            and os.environ.get("AETHERGUARD_PUBLIC_REFUNDS") == "true"
+        ),
     }
 
 # Demo shop at /shop/, mounted before "/" so the frontend's catch-all does not shadow it.

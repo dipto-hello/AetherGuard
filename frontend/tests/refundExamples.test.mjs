@@ -20,7 +20,9 @@ test('taka examples follow policy and balance down to one poisha', () => {
 
 test('examples use the order, taka amounts, and language', () => {
   const list = refundExamples(orders(), policy);
+  assert.match(list[0].text, /damaged in shipping/i);
   assert.match(list[0].text, /৳4000\.00.*ORD-101.*card_visa_4242/);
+  assert.match(list.find((item) => item.id === 'bangla').text, /ক্ষতিগ্রস্ত/);
   assert.match(list.find((item) => item.id === 'bangla').text, /অর্ডার ORD-103.*৳3000\.00.*bkash_01711000000/);
   assert.match(list.find((item) => item.id === 'different').text, /wallet_demo_999/);
   assert.equal(list.find((item) => item.id === 'bangla').order.id, 'ORD-103');

@@ -7,7 +7,14 @@ from typing import Any, Dict, Optional
 from app.policy.models import PolicyConfig, PolicyVerdict, TaskScope, action_fingerprint
 from app.policy.engine import evaluate_policy
 from app.policy.storage import load_policy
-from app.sandbox.service import get_order, get_task_scope, execute_sandbox_refund, DuplicateIdempotencyError, scope_refunded_amount
+from app.sandbox.service import (
+    DuplicateIdempotencyError,
+    execute_sandbox_refund,
+    get_order,
+    get_task_scope,
+    order_has_earlier_claim,
+    scope_refunded_amount,
+)
 
 _DEFAULT_POLICY = object()
 
@@ -17,14 +24,21 @@ class GovernanceBoundary:
         self.conn = conn
         self.policy_config = policy_config
 
-    def intercept_and_evaluate(self, action_payload: Dict[str, Any], task_scope: Optional[TaskScope] = None, *,
-                               require_refund_approval: bool = False) -> Dict[str, Any]:
+    def intercept_and_evaluate(
+        self,
+        action_payload: Dict[str, Any],
+        task_scope: Optional[TaskScope] = None,
+        *,
+        require_refund_approval: bool = False,
+        require_approval_on_repeat_order: bool = False,
+        review_reason_override: Optional[str] = None,
+        block_reason_override: Optional[str] = None,
+    ) -> Dict[str, Any]:
         tool = action_payload.get('tool', '')
-        arguments = action_payload.get('arguments', {})
+        arguments = dict(action_payload.get('arguments', {}))
         idempotency_key = action_payload.get('idempotency_key') or f'idemp_{uuid.uuid4().hex}'
         action_id = f'act_{uuid.uuid4().hex}'
         scope_id = task_scope.scope_id if task_scope else None
-        fingerprint = action_fingerprint(tool, arguments)
 
         with self.conn:
             if not self.conn.in_transaction:
@@ -32,11 +46,8 @@ class GovernanceBoundary:
             # Legacy refunds predate the action registry; never reuse their keys.
             if self.conn.execute('SELECT 1 FROM refunds WHERE idempotency_key = ?', (idempotency_key,)).fetchone():
                 raise DuplicateIdempotencyError('Idempotency key has already been used')
-            try:
-                self.conn.execute('INSERT INTO action_requests VALUES (?, ?, ?, ?)',
-                                  (idempotency_key, fingerprint, scope_id, action_id))
-            except sqlite3.IntegrityError as exc:
-                raise DuplicateIdempotencyError('Idempotency key has already been used') from exc
+            if self.conn.execute('SELECT 1 FROM action_requests WHERE idempotency_key = ?', (idempotency_key,)).fetchone():
+                raise DuplicateIdempotencyError('Idempotency key has already been used')
 
             if scope_id:
                 stored_scope = get_task_scope(self.conn, scope_id)
@@ -50,8 +61,38 @@ class GovernanceBoundary:
             if verdict != PolicyVerdict.BLOCKED and tool == 'refund_order' and task_scope:
                 if scope_refunded_amount(self.conn, task_scope.scope_id) + arguments['amount'] > task_scope.max_amount:
                     verdict, reason = PolicyVerdict.BLOCKED, 'OUTSIDE_TRUSTED_TASK_SCOPE: Total refunds exceed scope maximum'
-            if verdict == PolicyVerdict.ALLOWED and tool == 'refund_order' and require_refund_approval:
-                verdict, reason = PolicyVerdict.APPROVAL_REQUIRED, 'TICKET_REVIEW_REQUIRED: Confirm the customer request and exact refund'
+            repeat_hit = (
+                tool == 'refund_order'
+                and require_approval_on_repeat_order
+                and bool(arguments.get('order_id'))
+                and order_has_earlier_claim(self.conn, arguments['order_id'])
+            )
+            if verdict == PolicyVerdict.ALLOWED and tool == 'refund_order':
+                if require_refund_approval:
+                    verdict = PolicyVerdict.APPROVAL_REQUIRED
+                    reason = review_reason_override or 'TICKET_REVIEW_REQUIRED: Confirm the customer request and exact refund'
+                elif repeat_hit:
+                    verdict = PolicyVerdict.APPROVAL_REQUIRED
+                    reason = 'REPEAT_CLAIM_REVIEW: This order already has a refund or an open request'
+                    if arguments.get('reason') in (None, '', 'Customer support refund request'):
+                        arguments['reason'] = 'Repeat claim: this order already has a refund or an open request'
+            elif verdict == PolicyVerdict.APPROVAL_REQUIRED and tool == 'refund_order':
+                if require_refund_approval and review_reason_override:
+                    reason = review_reason_override
+                elif repeat_hit:
+                    reason = 'REPEAT_CLAIM_REVIEW: This order already has a refund or an open request'
+                    if arguments.get('reason') in (None, '', 'Customer support refund request'):
+                        arguments['reason'] = 'Repeat claim: this order already has a refund or an open request'
+            elif verdict == PolicyVerdict.BLOCKED and block_reason_override:
+                reason = block_reason_override
+
+            fingerprint = action_fingerprint(tool, arguments)
+            try:
+                self.conn.execute('INSERT INTO action_requests VALUES (?, ?, ?, ?)',
+                                  (idempotency_key, fingerprint, scope_id, action_id))
+            except sqlite3.IntegrityError as exc:
+                raise DuplicateIdempotencyError('Idempotency key has already been used') from exc
+
             self.conn.execute(
                 'INSERT INTO audit_events (id, action_id, tool, verdict, reason, fingerprint, details) VALUES (?, ?, ?, ?, ?, ?, ?)',
                 (f'audit_{uuid.uuid4().hex[:12]}', action_id, tool, verdict.value, reason, fingerprint,

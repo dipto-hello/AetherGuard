@@ -14,7 +14,8 @@ import {
   fetchAuditLogs,
   resetSandbox,
   setOperatorToken,
-  fetchRole
+  fetchRole,
+  fetchDemoAdminHint
 } from './api';
 
 import { Header } from './components/Header';
@@ -46,6 +47,14 @@ export function App() {
   const [tokenInput, setTokenInput] = useState('');
   const [role, setRole] = useState<'admin' | 'user' | null>(null);
   const isAdmin = role === 'admin';
+  const [demoAdminHint, setDemoAdminHint] = useState(false);
+  useEffect(() => {
+    let active = true;
+    fetchDemoAdminHint().then((enabled) => {
+      if (active) setDemoAdminHint(enabled);
+    });
+    return () => { active = false; };
+  }, []);
   // True when the server lets visitors without a password use the refund form.
   const [publicRefunds, setPublicRefunds] = useState(false);
   useEffect(() => {
@@ -226,9 +235,11 @@ export function App() {
             <label htmlFor="operator-token" className="block text-sm font-semibold text-slate-800">
               Password
             </label>
-            <p className="text-sm text-slate-500 leading-relaxed">
-              Admin password: <span className="font-mono font-semibold text-slate-800">admin</span>
-            </p>
+            {demoAdminHint && (
+              <p className="text-sm text-slate-500 leading-relaxed">
+                Admin password: <span className="font-mono font-semibold text-slate-800">admin</span>
+              </p>
+            )}
             <input
               id="operator-token"
               type="password"

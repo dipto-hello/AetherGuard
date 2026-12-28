@@ -6,8 +6,8 @@ const positive = (value: number | undefined) =>
 const smallest = (...values: bigint[]) => values.reduce((a, b) => a < b ? a : b);
 
 type Text = (amount: string, orderId: string, destination: string) => string;
-const english: Text = (amount, orderId, destination) => `Please refund ${amount} for order ${orderId} to ${destination}.`;
-const bangla: Text = (amount, orderId, destination) => `অর্ডার ${orderId} এর জন্য ${amount} ${destination} নম্বরে রিফান্ড দিন।`;
+const english: Text = (amount, orderId, destination) => `The item arrived damaged in shipping. Please refund ${amount} for order ${orderId} to ${destination}.`;
+const bangla: Text = (amount, orderId, destination) => `অর্ডার ${orderId} এর পণ্যটি ডেলিভারির সময় ক্ষতিগ্রস্ত অবস্থায় এসেছে। ${amount} ${destination} নম্বরে রিফান্ড দিন।`;
 
 export function refundExamples(orders: Order[], policy: PolicyConfig | null) {
   const find = (id: string) => orders.find((order) => order.id === id && order.currency === 'BDT');

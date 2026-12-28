@@ -136,3 +136,20 @@ test('fetchRole returns the signed-in role and rejects bad or forbidden tokens',
   globalThis.fetch = async () => new Response(JSON.stringify({ detail: 'Admin access required' }), { status: 403 });
   await assert.rejects(api.fetchPendingApprovals(), /Access denied/);
 });
+
+test('ApiError preserves HTTP status and fetchDemoAdminHint reads /api/health safely', async () => {
+  globalThis.fetch = async () => new Response(JSON.stringify({ detail: 'Payload Too Large' }), { status: 413 });
+  await assert.rejects(
+    api.processAgentTicket('t', 'ORD-101', 'c', 'k'),
+    (err) => err instanceof api.ApiError && err.status === 413 && /Payload Too Large/.test(err.message),
+  );
+
+  globalThis.fetch = async () => new Response(JSON.stringify({ status: 'healthy', demo_admin_hint: true }), { status: 200 });
+  assert.equal(await api.fetchDemoAdminHint(), true);
+
+  globalThis.fetch = async () => new Response(JSON.stringify({ status: 'healthy', demo_admin_hint: false }), { status: 200 });
+  assert.equal(await api.fetchDemoAdminHint(), false);
+
+  globalThis.fetch = async () => { throw new Error('offline'); };
+  assert.equal(await api.fetchDemoAdminHint(), false);
+});
