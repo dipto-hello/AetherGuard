@@ -33,13 +33,18 @@ def score(judge, cases=JUDGE_CASES):
 
 
 def main() -> int:
-    key = os.environ.get("GEMINI_API_KEY")
-    if not key:
-        print("Set GEMINI_API_KEY to measure the live judge.", file=sys.stderr)
-        return 2
+    provider = os.environ.get("AETHERGUARD_LLM_PROVIDER", "gemini").strip().lower()
     from app.agent.core import SupportAgent
-    agent = SupportAgent(boundary=None, api_key=key)  # the judge never touches the database
-    report = score(lambda text: agent._judge_claim_llm(text, api_key=key)["verdict"])
+    if provider == "ollama":
+        agent = SupportAgent(boundary=None)  # the judge never touches the database
+        report = score(lambda text: agent._judge_claim_ollama(text, None)["verdict"])
+    else:
+        key = os.environ.get("GEMINI_API_KEY")
+        if not key:
+            print("Set GEMINI_API_KEY to measure the live judge.", file=sys.stderr)
+            return 2
+        agent = SupportAgent(boundary=None, api_key=key)  # the judge never touches the database
+        report = score(lambda text: agent._judge_claim_llm(text, api_key=key)["verdict"])
     print(json.dumps({k: v for k, v in report.items() if k != "results"}, indent=2))
     for r in report["results"]:
         if r["expected"] != r["got"]:

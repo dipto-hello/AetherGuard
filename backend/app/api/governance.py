@@ -1,5 +1,5 @@
 """Governance Boundary REST API Routes"""
-from fastapi import APIRouter, HTTPException, Depends, Query
+from fastapi import APIRouter, HTTPException, Depends, Query, Request
 from pydantic import BaseModel, Field
 from typing import Optional, List, Dict, Any, Literal
 from datetime import datetime, timedelta, timezone
@@ -38,8 +38,8 @@ class InterceptActionRequest(BaseModel):
     idempotency_key: str = Field(..., min_length=1, max_length=128, pattern=r'.*\S.*', description="Stable key for this request")
 
 class UpdatePolicyRequest(BaseModel):
-    auto_allow_threshold: Optional[int] = Field(None, gt=0, description="Auto-allow threshold in poisha")
-    hard_ceiling_threshold: Optional[int] = Field(None, gt=0, description="Hard ceiling threshold in poisha")
+    auto_allow_threshold: Optional[int] = Field(None, gt=0, le=2**53 - 1, description="Auto-allow threshold in poisha")
+    hard_ceiling_threshold: Optional[int] = Field(None, gt=0, le=2**53 - 1, description="Hard ceiling threshold in poisha")
     allowed_tools: Optional[List[str]] = Field(None, description="List of allowed tool names")
 
 class DecideApprovalRequest(BaseModel):
@@ -129,7 +129,7 @@ def get_audit_logs(limit: int = Query(50, ge=1, le=200)):
         conn.close()
 
 @router.get("/actions/lookup")
-def lookup_action(idempotency_key: str):
+def lookup_action(idempotency_key: str, request: Request):
     """Read a consistent action snapshot; 404 does not exclude an in-flight request."""
     conn = get_connection()
     try:
@@ -149,7 +149,25 @@ def lookup_action(idempotency_key: str):
             status = 'blocked'
         else:
             status = 'unknown'
-        return {"action": {"action_id": action_id, "status": status, "refund": dict(refund) if refund else None}}
+        refund_payload = None
+        if refund:
+            refund_dict = dict(refund)
+            if getattr(request.state, "role", None) == "user":
+                dest = refund_dict.get("destination") or ""
+                masked_dest = dest if len(dest) <= 8 else f"{dest[:4]}...{dest[-4:]}"
+                refund_payload = {
+                    "id": refund_dict["id"],
+                    "order_id": refund_dict["order_id"],
+                    "amount": refund_dict["amount"],
+                    "currency": refund_dict["currency"],
+                    "masked_destination": masked_dest,
+                    "action_id": refund_dict["action_id"],
+                    "status": refund_dict["status"],
+                    "created_at": refund_dict["created_at"],
+                }
+            else:
+                refund_payload = refund_dict
+        return {"action": {"action_id": action_id, "status": status, "refund": refund_payload}}
     finally:
         conn.close()
 

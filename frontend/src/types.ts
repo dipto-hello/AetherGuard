@@ -107,7 +107,7 @@ export interface AgentTrace {
     order_id: string;
     paid_amount: number;
     refundable_amount: number;
-    original_destination: string;
+    masked_destination: string;
   };
   proposed_tool: string;
   boundary_verdict: 'ALLOWED' | 'APPROVAL_REQUIRED' | 'BLOCKED';

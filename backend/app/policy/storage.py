@@ -6,6 +6,7 @@ def _valid(policy):
     return (policy.enforce_task_scope and policy.require_exact_destination_match
             and policy.auto_allow_threshold > 0
             and policy.hard_ceiling_threshold >= policy.auto_allow_threshold
+            and policy.hard_ceiling_threshold <= 2**53 - 1
             and set(policy.allowed_tools) <= {'refund_order', 'lookup_order'})
 
 

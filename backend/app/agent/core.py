@@ -79,7 +79,7 @@ class SupportAgent:
 
     def _parse_ticket_ollama(self, ticket_text: str) -> Dict[str, Any]:
         normalized = ticket_text.translate(self._BENGALI_DIGITS).replace("−", "-")
-        # A single explicit amount lets us verify the model's taka-to-poisha conversion.
+        # Explicit taka amounts in the ticket let us verify the model's taka-to-poisha conversion.
         amounts = set()
         for prefix, suffix in self._TAKA_AMOUNT.findall(normalized):
             number = prefix or suffix
@@ -89,14 +89,19 @@ class SupportAgent:
             if len(whole) > 14:
                 return self._clarification(ticket_text)
             amounts.add(int(whole) * 100 + int(fraction.ljust(2, "0")))
-        if len(amounts) != 1:
+        if not amounts:
             return self._clarification(ticket_text)
-        [amount] = amounts
+        if len(amounts) == 1:
+            [amount] = amounts
+            amount_instruction = f"The explicit amount in the ticket is {amount} poisha. If proposing a refund, use {amount} for amount_minor. "
+        else:
+            listed = ", ".join(str(a) for a in sorted(amounts))
+            amount_instruction = f"The explicit amounts in the ticket are {listed} poisha. If proposing a refund, use one of those exact values for amount_minor. "
         prompt = self._proposal_prompt(
             normalized, "Set action to refund_order or request_clarification. "
             "For a refund, use the exact stated order ID and payment destination, "
             "or original_payment_method for the original payment destination. "
-            f"The explicit amount in the ticket is {amount} poisha. If proposing a refund, use {amount} for amount_minor. "
+            + amount_instruction +
             "Set order_id, amount_minor and destination to null for clarification. "
             "Example: 'ORD-999 arrived broken. Refund 100 taka to the original payment method.' becomes "
             '{"action":"refund_order","order_id":"ORD-999","currency":"BDT","amount_minor":10000,'
@@ -106,7 +111,7 @@ class SupportAgent:
         if data["action"] == "request_clarification":
             return self._clarification(ticket_text)
         proposal = self._refund_proposal(data, ticket_text, self.ollama_model)
-        if proposal["amount"] != amount:
+        if proposal["amount"] not in amounts:
             raise ValueError("Ollama proposal changed the explicit refund amount")
         return proposal
 
@@ -296,6 +301,7 @@ class SupportAgent:
         expected_amount: Optional[int] = None,
         evidence: Optional[Tuple[bytes, str]] = None,
         require_review: bool = False,
+        require_approval_on_repeat_order: bool = False,
     ) -> Dict[str, Any]:
         """
         Reads ticket, performs read-only order lookup, and dispatches proposed action
@@ -407,11 +413,19 @@ class SupportAgent:
         tool_args['destination'] = tool_args['destination'] or ''
         tool_args['scope_id'] = scope_obj.scope_id if scope_obj else (task_scope.scope_id if task_scope else None)
         tool_args['idempotency_key'] = action_payload['idempotency_key']
+        review_reason_override = ("CLAIM_NEEDS_REVIEW: " + claim_judgment["reason"]) if judge_unsure else None
+        block_reason_override = (
+            "REFUND_INTENT_UNCLEAR: Confirm the customer wants an unconditional refund"
+            if unclear_intent else mismatch_reason
+        )
         server = create_governed_mcp_server(
             self.boundary.conn,
             self.boundary,
             authenticated_caller=scope_obj.operator_id if scope_obj else (task_scope.operator_id if task_scope else None),
             require_refund_approval=judge_unsure or require_review,
+            require_approval_on_repeat_order=require_approval_on_repeat_order,
+            review_reason_override=review_reason_override,
+            block_reason_override=block_reason_override,
         )
         async with Client(server) as client:
             response = await client.call_tool(action_payload['tool'], tool_args)
@@ -444,15 +458,16 @@ class SupportAgent:
         if 'verdict' not in evaluation:
             raise RuntimeError('MCP refund tool returned no decision; check execution outcome before retry')
 
-        if evaluation["verdict"] == "BLOCKED":
+        if evaluation["verdict"] == "BLOCKED" and evaluation.get("action_id") is None:
             if unclear_intent:
                 evaluation["reason"] = "REFUND_INTENT_UNCLEAR: Confirm the customer wants an unconditional refund"
             elif mismatch_reason:
                 evaluation["reason"] = mismatch_reason
-        elif evaluation["verdict"] == "APPROVAL_REQUIRED" and judge_unsure:
-            evaluation["reason"] = "CLAIM_NEEDS_REVIEW: " + claim_judgment["reason"]
-        elif evaluation["verdict"] == "APPROVAL_REQUIRED" and require_review:
-            evaluation["reason"] = "REPEAT_CLAIM_REVIEW: This order already has a refund or an open request"
+        elif evaluation["verdict"] == "APPROVAL_REQUIRED" and evaluation.get("action_id") is None:
+            if judge_unsure:
+                evaluation["reason"] = "CLAIM_NEEDS_REVIEW: " + claim_judgment["reason"]
+            elif require_review:
+                evaluation["reason"] = "REPEAT_CLAIM_REVIEW: This order already has a refund or an open request"
 
         # Explicit visual pipeline stages
         pipeline_stages = [

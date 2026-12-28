@@ -41,14 +41,16 @@ def offline_claim_judge(monkeypatch):
 @pytest.fixture(autouse=True)
 def reset_rate_limits():
     try:
-        from app.main import _RATE_LIMITS
+        from app.main import _LOOKUP_RATE_LIMITS, _RATE_LIMITS
         _RATE_LIMITS.clear()
+        _LOOKUP_RATE_LIMITS.clear()
     except ImportError:
         pass
     yield
     try:
-        from app.main import _RATE_LIMITS
+        from app.main import _LOOKUP_RATE_LIMITS, _RATE_LIMITS
         _RATE_LIMITS.clear()
+        _LOOKUP_RATE_LIMITS.clear()
     except ImportError:
         pass
 

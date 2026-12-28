@@ -23,6 +23,9 @@ def create_governed_mcp_server(
     authenticated_caller: Optional[str] = None,
     *,
     require_refund_approval: bool = False,
+    require_approval_on_repeat_order: bool = False,
+    review_reason_override: Optional[str] = None,
+    block_reason_override: Optional[str] = None,
 ) -> MCPServer:
     """
     Factory creating an MCP Server whose tool calls are governed by AetherGuard.
@@ -174,7 +177,12 @@ def create_governed_mcp_server(
             # Route through zero-trust governance boundary
             try:
                 evaluation = gov_boundary.intercept_and_evaluate(
-                    action_payload, task_scope=task_scope, require_refund_approval=require_refund_approval,
+                    action_payload,
+                    task_scope=task_scope,
+                    require_refund_approval=require_refund_approval,
+                    require_approval_on_repeat_order=require_approval_on_repeat_order,
+                    review_reason_override=review_reason_override,
+                    block_reason_override=block_reason_override,
                 )
             except DuplicateIdempotencyError:
                 return _error("IDEMPOTENCY_KEY_REUSED")

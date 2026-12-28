@@ -4,6 +4,7 @@ import type { AgentTrace, Order, PolicyConfig } from '../types';
 import { refundExamples } from '../refundExamples';
 import { formatMinor } from '../policyMoney';
 import { processAgentTicket, lookupAction, findMyOrder } from '../api';
+import { formatTicketWithOrder, isDefiniteRejection } from '../agentHelpers';
 import { statusLabel, type MyRequest } from '../myRequests';
 
 interface AgentArenaProps {
@@ -16,8 +17,13 @@ interface AgentArenaProps {
   linkedProduct?: { item: string; pic: string } | null;
 }
 
-// Server rejections that happen before anything is recorded, so the request is definitely not in flight.
-const DEFINITE_REJECTION = /^(This order|Choose the order|Refund permission is set|We could not find an order|Add a photo)/;
+const MAX_EVIDENCE_BASE64_CHARS = 750_000;
+const PHOTO_COMPRESSION_STEPS: Array<[number, number]> = [
+  [1280, 0.8],
+  [1280, 0.6],
+  [960, 0.55],
+  [720, 0.5],
+];
 
 export const AgentArena: React.FC<AgentArenaProps> = ({
   onActionComplete,
@@ -39,8 +45,10 @@ export const AgentArena: React.FC<AgentArenaProps> = ({
   const selected = scenarios.find((scenario) => scenario.id === activeScenario);
   const ticketText = selected ? selected.text : customText;
   const chosenOrder = order && order.currency === 'BDT' && order.refundable_amount > 0 ? order : null;
-  // Fixed start of every message, so the AI always reads the order the customer proved is theirs.
-  const orderPrefix = chosenOrder ? `My order ${chosenOrder.id}: ` : '';
+  // Fixed start of every message when the order number is not already written in the message.
+  const fullTicketText = formatTicketWithOrder(chosenOrder?.id ?? null, ticketText);
+  const showInlineOrderPrefix = Boolean(chosenOrder && fullTicketText !== ticketText);
+  const orderPrefix = showInlineOrderPrefix && chosenOrder ? `My order ${chosenOrder.id}: ` : '';
   // Arriving from the shop with an order: the order is fixed and the shopper writes their own message.
   const locked = linkedOrder !== null;
 
@@ -72,20 +80,40 @@ export const AgentArena: React.FC<AgentArenaProps> = ({
 
   const running = useRef(false);
 
-  // Shrink the photo in the browser so the request stays under the server's 1 MB limit.
+  // Shrink the photo in the browser so the request stays safely under the server's 1 MB limit.
   const handlePhoto = async (file: File | undefined) => {
     setEvidence(null);
     if (!file) return;
     try {
       const bitmap = await createImageBitmap(file);
-      const scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.round(bitmap.width * scale);
-      canvas.height = Math.round(bitmap.height * scale);
-      canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      bitmap.close();
-      const preview = canvas.toDataURL('image/jpeg', 0.8);
-      setEvidence({ data: preview.slice(preview.indexOf(',') + 1), mimeType: 'image/jpeg', preview });
+      let chosenPreview: string | null = null;
+      let chosenData: string | null = null;
+      try {
+        for (const [maxEdge, quality] of PHOTO_COMPRESSION_STEPS) {
+          const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+          canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+          const ctx = canvas.getContext('2d')!;
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+          const preview = canvas.toDataURL('image/jpeg', quality);
+          const data = preview.slice(preview.indexOf(',') + 1);
+          if (data.length <= MAX_EVIDENCE_BASE64_CHARS) {
+            chosenPreview = preview;
+            chosenData = data;
+            break;
+          }
+        }
+      } finally {
+        bitmap.close();
+      }
+      if (!chosenPreview || !chosenData) {
+        setErrorMsg('That photo is too large even after resizing. Please use a smaller JPEG, PNG or WebP image.');
+        return;
+      }
+      setEvidence({ data: chosenData, mimeType: 'image/jpeg', preview: chosenPreview });
       setResult(null);
       setErrorMsg(null);
     } catch {
@@ -104,7 +132,7 @@ export const AgentArena: React.FC<AgentArenaProps> = ({
 
     try {
       const resultTrace = await processAgentTicket(
-        orderPrefix + ticketText,
+        fullTicketText,
         chosenOrder.id,
         orderCode,
         submittedKey,
@@ -125,11 +153,12 @@ export const AgentArena: React.FC<AgentArenaProps> = ({
       void findOrder(chosenOrder.id, orderCode, true);  // show the new balance
     } catch (err) {
       const detail = err instanceof Error ? err.message : '';
-      if (DEFINITE_REJECTION.test(detail)) {
+      if (/rate limit|too many requests/i.test(detail)) {
         setUnknownAttempt(null);
-        setErrorMsg(detail);
-      } else if (/rate limit|too many requests/i.test(detail)) {
-        setErrorMsg('Too many requests. Please wait a minute, then check the status.');
+        setErrorMsg('Too many requests. Please wait a minute and try again.');
+      } else if (isDefiniteRejection(err)) {
+        setUnknownAttempt(null);
+        setErrorMsg(detail || 'We could not accept that request. Please check your message and photo.');
       }
     } finally {
       running.current = false;

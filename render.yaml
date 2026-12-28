@@ -13,5 +13,7 @@ services:
         value: user
       - key: AETHERGUARD_PUBLIC_REFUNDS
         value: "true"
+      - key: AETHERGUARD_TRUSTED_PROXIES
+        value: "*"
       - key: GEMINI_API_KEY
         sync: false

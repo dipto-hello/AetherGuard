@@ -18,7 +18,7 @@ export const AuditLedger: React.FC<AuditLedgerProps> = ({ logs }) => {
             </h1>
           </div>
           <p className="text-sm text-slate-400">
-            Recent refund decisions and data changes across both currencies.
+            Recent refund decisions and data changes.
           </p>
         </div>
         <span className="self-start sm:self-auto text-xs font-mono text-brand-400 bg-brand-950/40 border border-brand-800/60 px-3 py-1 rounded-full font-semibold">
@@ -28,7 +28,7 @@ export const AuditLedger: React.FC<AuditLedgerProps> = ({ logs }) => {
 
       {logs.length === 0 ? (
         <div className="text-center py-10 text-slate-400 text-xs font-mono border border-dashed border-borderStrong rounded-xl bg-background/40">
-          No activity yet. Run an example in "Test a refund" to see records here.
+          No activity yet. Refund requests and admin decisions will appear here.
         </div>
       ) : (
         <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Recent activity">

@@ -94,6 +94,11 @@ export const ApprovalDesk: React.FC<ApprovalDeskProps> = ({
                   <strong>AI judge was unsure:</strong> {action.arguments.reason.slice('AI judge unsure: '.length)}
                 </p>
               )}
+              {(action.arguments?.reason?.startsWith('Repeat claim:') || action.reason?.startsWith('REPEAT_CLAIM_REVIEW')) && (
+                <p className="mt-2 rounded border border-amber-600/40 bg-amber-950/30 p-2 text-sm text-amber-100">
+                  <strong>Repeat claim:</strong> This order already has a previous refund or an open request.
+                </p>
+              )}
               {action.created_at && <p className="mt-1 text-sm text-slate-400">Submitted {action.created_at} UTC</p>}
               <div className="mt-4 flex flex-wrap gap-2">
                 <button onClick={() => handleDecision(action.action_id, 'approve')} disabled={processingId !== null}

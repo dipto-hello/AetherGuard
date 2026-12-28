@@ -9,7 +9,13 @@ from pydantic import BaseModel, Field, PrivateAttr, model_validator
 from typing import Literal, Optional
 
 from app.sandbox.db import get_connection
-from app.sandbox.service import get_task_scope, find_owned_order, save_task_scope, DuplicateIdempotencyError
+from app.sandbox.service import (
+    DuplicateIdempotencyError,
+    find_owned_order,
+    get_task_scope,
+    idempotency_key_exists,
+    save_task_scope,
+)
 from app.policy.models import TaskScope
 from app.governance.boundary import GovernanceBoundary
 from app.agent.core import SupportAgent
@@ -84,16 +90,6 @@ def _scope_from_order_record(conn, req: ProcessTicketRequest) -> TaskScope:
     return TaskScope(**raw)
 
 
-def _order_has_earlier_claim(conn, order_id: str) -> bool:
-    """A refund or open request already exists: further customer claims go to a person, so small claims cannot add up."""
-    return conn.execute(
-        """SELECT 1 FROM refunds WHERE order_id = ? AND status = 'succeeded'
-           UNION ALL SELECT 1 FROM pending_actions
-           WHERE status IN ('pending', 'approved', 'executing') AND json_extract(arguments, '$.order_id') = ?
-           LIMIT 1""",
-        (order_id, order_id),
-    ).fetchone() is not None
-
 @router.post("/process-ticket")
 async def process_ticket_endpoint(req: ProcessTicketRequest, request: Request):
     """
@@ -102,14 +98,20 @@ async def process_ticket_endpoint(req: ProcessTicketRequest, request: Request):
     """
     conn = get_connection()
     try:
+        role = getattr(request.state, "role", None)
+        is_user = role == "user"
         task_scope = None
-        repeat_claim = False
-        if getattr(request.state, "role", None) == "user":
+        if is_user:
             # Checked before anything is recorded: the judge needs message and photo together.
             if req.evidence is None:
                 raise HTTPException(422, detail={"code": "PHOTO_REQUIRED", "message": "Add a photo of the problem so we can check your claim."})
+            if req.scope_id is not None:
+                raise HTTPException(403, detail={"code": "SCOPE_NOT_ALLOWED", "message": "Refund permission is set from the order record."})
+            if req.order_id is None or req.order_code is None:
+                raise HTTPException(422, detail={"code": "ORDER_REQUIRED", "message": "Choose the order this refund is for."})
+            if idempotency_key_exists(conn, req.idempotency_key):
+                raise DuplicateIdempotencyError("Idempotency key has already been used; inspect the existing action")
             task_scope = _scope_from_order_record(conn, req)
-            repeat_claim = _order_has_earlier_claim(conn, task_scope.order_id)
         elif req.scope_id:
             raw_scope = get_task_scope(conn, req.scope_id)
             if raw_scope:
@@ -123,8 +125,14 @@ async def process_ticket_endpoint(req: ProcessTicketRequest, request: Request):
             idempotency_key=req.idempotency_key,
             expected_amount=req.expected_amount,
             evidence=req.evidence,
-            require_review=repeat_claim,
+            require_approval_on_repeat_order=is_user,
         )
+        if is_user and task_scope is not None and trace.get("boundary_verdict") == "BLOCKED":
+            with conn:
+                conn.execute(
+                    "UPDATE task_scopes SET expires_at = '1970-01-01T00:00:00+00:00' WHERE scope_id = ?",
+                    (task_scope.scope_id,),
+                )
         return {"trace": trace}
     except DuplicateIdempotencyError as exc:
         raise HTTPException(status_code=409, detail={"code": "IDEMPOTENCY_KEY_REUSED", "message": str(exc)})

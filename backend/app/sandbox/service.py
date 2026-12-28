@@ -62,6 +62,27 @@ def list_refunds(conn: sqlite3.Connection, order_id: Optional[str] = None) -> Li
     return [dict(row) for row in cur.fetchall()]
 
 
+def order_has_earlier_claim(conn: sqlite3.Connection, order_id: str) -> bool:
+    """A refund or open request already exists: further customer claims go to a person, so small claims cannot add up."""
+    return conn.execute(
+        """SELECT 1 FROM refunds WHERE order_id = ? AND status = 'succeeded'
+           UNION ALL SELECT 1 FROM pending_actions
+           WHERE status IN ('pending', 'approved', 'executing') AND json_extract(arguments, '$.order_id') = ?
+           LIMIT 1""",
+        (order_id, order_id),
+    ).fetchone() is not None
+
+
+def idempotency_key_exists(conn: sqlite3.Connection, idempotency_key: str) -> bool:
+    """True when an idempotency key is already recorded in action_requests or refunds."""
+    return conn.execute(
+        """SELECT 1 FROM action_requests WHERE idempotency_key = ?
+           UNION ALL SELECT 1 FROM refunds WHERE idempotency_key = ?
+           LIMIT 1""",
+        (idempotency_key, idempotency_key),
+    ).fetchone() is not None
+
+
 def scope_refunded_amount(conn: sqlite3.Connection, scope_id: str) -> int:
     row = conn.execute(
         """SELECT COALESCE(SUM(refunds.amount), 0) FROM refunds
