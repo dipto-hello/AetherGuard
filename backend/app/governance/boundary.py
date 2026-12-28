@@ -115,3 +115,125 @@ class GovernanceBoundary:
             elif verdict == PolicyVerdict.ALLOWED:
                 result['executed'] = True
             return result
+
+    def evaluate_registered_tool(
+        self,
+        tool: str,
+        arguments: Dict[str, Any],
+        *,
+        agent_id: str = 'gateway-agent',
+        idempotency_key: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Govern any tool registered in tool_policies with circuit breaking, HITL approval, and tracing."""
+        import time
+        from app.observability.telemetry import (
+            check_circuit_breaker,
+            get_tool_policy,
+            record_breaker_outcome,
+            record_trace,
+        )
+
+        start = time.perf_counter()
+        idempotency_key = idempotency_key or f'gw_{uuid.uuid4().hex}'
+        action_id = f'act_{uuid.uuid4().hex}'
+        args = dict(arguments or {})
+        fingerprint = action_fingerprint(tool, args)
+
+        with self.conn:
+            if not self.conn.in_transaction:
+                self.conn.execute('BEGIN IMMEDIATE')
+            if self.conn.execute('SELECT 1 FROM action_requests WHERE idempotency_key = ?', (idempotency_key,)).fetchone():
+                raise DuplicateIdempotencyError('Idempotency key has already been used')
+
+            t_cb = time.perf_counter()
+            tool_policy = get_tool_policy(self.conn, tool)
+            cb_reason = check_circuit_breaker(self.conn, agent_id, tool, tool_policy=tool_policy)
+            cb_ms = (time.perf_counter() - t_cb) * 1000.0
+
+            t_pol = time.perf_counter()
+            if cb_reason:
+                verdict, reason = PolicyVerdict.BLOCKED, cb_reason
+                error_code = 'CIRCUIT_BREAKER_OPEN'
+            elif tool_policy is None:
+                verdict, reason = PolicyVerdict.BLOCKED, f"UNREGISTERED_TOOL: Tool '{tool}' is not in the AgentOps registry"
+                error_code = 'UNREGISTERED_TOOL'
+            elif not tool_policy['enabled']:
+                verdict, reason = PolicyVerdict.BLOCKED, f"TOOL_DISABLED: Tool '{tool}' is currently disabled"
+                error_code = 'TOOL_DISABLED'
+            elif tool_policy['mode'] == 'block':
+                verdict, reason = PolicyVerdict.BLOCKED, f"POLICY_BLOCKED: Tool '{tool}' policy mode is block"
+                error_code = 'POLICY_BLOCKED'
+            elif tool_policy['mode'] == 'approval_required':
+                verdict, reason = PolicyVerdict.APPROVAL_REQUIRED, f"APPROVAL_REQUIRED: Tool '{tool}' ({tool_policy['risk_tier']} risk) requires human review"
+                error_code = None
+            else:
+                verdict, reason = PolicyVerdict.ALLOWED, f"POLICY_PERMITTED: Tool '{tool}' is allowed by registry policy"
+                error_code = None
+            pol_ms = (time.perf_counter() - t_pol) * 1000.0
+
+            self.conn.execute(
+                'INSERT INTO action_requests VALUES (?, ?, ?, ?)',
+                (idempotency_key, fingerprint, None, action_id),
+            )
+            self.conn.execute(
+                'INSERT INTO audit_events (id, action_id, tool, verdict, reason, fingerprint, details) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                (
+                    f'audit_{uuid.uuid4().hex[:12]}',
+                    action_id,
+                    tool,
+                    verdict.value,
+                    reason,
+                    fingerprint,
+                    json.dumps({'agent_id': agent_id, 'source': 'agentops_gateway'}),
+                ),
+            )
+
+            result: Dict[str, Any] = {
+                'action_id': action_id,
+                'tool': tool,
+                'agent_id': agent_id,
+                'verdict': verdict.value,
+                'reason': reason,
+                'fingerprint': fingerprint,
+                'executed': False,
+                'pending_approval': False,
+            }
+            if verdict == PolicyVerdict.APPROVAL_REQUIRED:
+                self.conn.execute(
+                    "INSERT INTO pending_actions (action_id, tool, arguments, fingerprint, task_scope_id, status, reason) VALUES (?, ?, ?, ?, ?, 'pending', ?)",
+                    (action_id, tool, json.dumps(args), fingerprint, None, reason),
+                )
+                result['pending_approval'] = True
+            elif verdict == PolicyVerdict.ALLOWED:
+                result['executed'] = True
+
+            # Only policy/registry failures increment breaker count; do not double-trip already-open breakers.
+            if error_code != 'CIRCUIT_BREAKER_OPEN':
+                record_breaker_outcome(
+                    self.conn,
+                    agent_id,
+                    is_failure=(verdict == PolicyVerdict.BLOCKED),
+                    reason=reason if verdict == PolicyVerdict.BLOCKED else '',
+                )
+
+            total_ms = (time.perf_counter() - start) * 1000.0
+            trace_meta = record_trace(
+                self.conn,
+                action_id=action_id,
+                tool_name=tool,
+                agent_id=agent_id,
+                provider='gateway',
+                model=None,
+                verdict=verdict.value,
+                latency_ms=total_ms,
+                status='ok' if verdict != PolicyVerdict.BLOCKED else 'blocked',
+                error_code=error_code,
+                spans=[
+                    {'name': 'circuit_breaker_check', 'status': 'blocked' if cb_reason else 'ok', 'latency_ms': cb_ms, 'attributes': {'agent_id': agent_id}},
+                    {'name': 'policy_firewall', 'status': 'blocked' if verdict == PolicyVerdict.BLOCKED else 'ok', 'latency_ms': pol_ms, 'attributes': {'verdict': verdict.value}},
+                    {'name': 'tool_execution', 'status': 'ok' if result['executed'] else ('pending' if result['pending_approval'] else 'blocked'), 'latency_ms': max(0.0, total_ms - cb_ms - pol_ms), 'attributes': {'executed': result['executed']}},
+                ],
+            )
+            result['trace_id'] = trace_meta['trace_id']
+            result['latency_ms'] = trace_meta['latency_ms']
+            return result

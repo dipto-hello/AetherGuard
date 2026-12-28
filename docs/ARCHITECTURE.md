@@ -29,6 +29,8 @@ Each order has an `access_code` that proves a customer owns it. Users find their
 
 The one-time `seed_water_bottle` migration adds the synthetic ORD-105 if that order number is available. Existing orders, balances, refunds, and pending requests are preserved.
 
+The one-time `agentops_v2_registry` migration adds four additive tables (`tool_policies`, `agent_traces`, `trace_spans`, `circuit_breakers`), seeds five built-in tool policies (`refund_order`, `lookup_order`, `send_customer_email`, `update_crm_note`, `export_bulk_records`), and initializes the `support-agent` circuit breaker. All `/api/agentops/*` routes are admin-only via the default-deny middleware allowlist. Raw ticket text is never written to `agent_traces`, `trace_spans`, `audit_events`, or `pending_actions`.
+
 The public demo shop reads `GET /shop/refund-status` for the **My orders** badges. The response contains order IDs and statuses only for rows matching a published synthetic receipt code and currency.
 
 The HTTP token and MCP process identity are demo trust boundaries. The in-process MCP client, tool server, and SQLite access share process authority. See [Security](../SECURITY.md) before expanding the trust model.

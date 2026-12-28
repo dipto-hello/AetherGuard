@@ -11,6 +11,7 @@ from app.api.sandbox import router as sandbox_router
 from app.api.governance import router as governance_router
 from app.api.agent import router as agent_router
 from app.api.evaluation import router as evaluation_router
+from app.api.agentops import router as agentops_router
 from app.sandbox.db import DEFAULT_SYNTHETIC_ORDERS, get_connection
 from app.sandbox.service import find_owned_order
 
@@ -144,6 +145,7 @@ app.include_router(sandbox_router)
 app.include_router(governance_router)
 app.include_router(agent_router)
 app.include_router(evaluation_router)
+app.include_router(agentops_router)
 
 @app.get("/api/health")
 async def health_check():

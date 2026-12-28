@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
 import type { PendingAction } from '../types';
 import { decideApproval } from '../api';
-import { formatMinor } from '../policyMoney';
+import { formatPendingActionHeadline } from '../observabilityHelpers';
 import { AnimatePresence, motion } from 'motion/react';
 
 interface ApprovalDeskProps {
@@ -74,10 +74,8 @@ export const ApprovalDesk: React.FC<ApprovalDeskProps> = ({
         )}
         <AnimatePresence initial={false}>
         {pendingActions.map((action) => {
-          const rawAmount = action.arguments?.amount;
-          const amount = Number.isSafeInteger(rawAmount)
-            ? formatMinor(BigInt(rawAmount as number), action.arguments?.currency ?? 'BDT') : 'Unknown amount';
-          const order = action.arguments?.order_id || 'Unknown';
+          const isRefund = action.tool === 'refund_order';
+          const headline = formatPendingActionHeadline(action);
           return (
             <motion.article
               key={action.action_id}
@@ -87,8 +85,14 @@ export const ApprovalDesk: React.FC<ApprovalDeskProps> = ({
               className="rounded-xl border border-borderSubtle border-l-4 border-l-amber-400 bg-surface p-5"
             >
               <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-amber-300">Waiting for approval</p>
-              <h2 className="text-lg font-semibold text-white">{amount} refund for {order}</h2>
-              <p className="mt-1 break-words text-sm text-slate-300">Payment destination: {action.arguments?.destination || 'Unknown'}</p>
+              <h2 className="text-lg font-semibold text-white">{headline}</h2>
+              {isRefund ? (
+                <p className="mt-1 break-words text-sm text-slate-300">Payment destination: {action.arguments?.destination || 'Unknown'}</p>
+              ) : (
+                <pre className="mt-2 overflow-x-auto rounded border border-borderSubtle bg-background p-2.5 text-xs font-mono text-slate-300">
+                  {JSON.stringify(action.arguments ?? {}, null, 2)}
+                </pre>
+              )}
               {action.arguments?.reason?.startsWith('AI judge unsure: ') && (
                 <p className="mt-2 rounded border border-amber-600/40 bg-amber-950/30 p-2 text-sm text-amber-100">
                   <strong>AI judge was unsure:</strong> {action.arguments.reason.slice('AI judge unsure: '.length)}
@@ -103,11 +107,11 @@ export const ApprovalDesk: React.FC<ApprovalDeskProps> = ({
               <div className="mt-4 flex flex-wrap gap-2">
                 <button onClick={() => handleDecision(action.action_id, 'approve')} disabled={processingId !== null}
                   className="min-h-[2.5rem] rounded-md bg-emerald-400 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-emerald-300 disabled:opacity-50 cursor-pointer">
-                  Approve sandbox refund
+                  {isRefund ? 'Approve sandbox refund' : 'Approve action'}
                 </button>
                 <button onClick={() => handleDecision(action.action_id, 'reject')} disabled={processingId !== null}
                   className="min-h-[2.5rem] rounded-md border border-red-500/40 px-4 py-2 text-sm font-semibold text-red-300 hover:bg-red-500/10 disabled:opacity-50 cursor-pointer">
-                  Reject refund
+                  {isRefund ? 'Reject refund' : 'Reject action'}
                 </button>
               </div>
               {processingId === action.action_id && <p role="status" className="mt-2 text-sm text-slate-300">Saving decision…</p>}

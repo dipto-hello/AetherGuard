@@ -6,7 +6,14 @@ import type {
   PolicyConfig,
   BenchmarkTicket,
   AgentTrace,
-  EvaluationReport
+  EvaluationReport,
+  AgentOpsMetrics,
+  AgentTraceRecord,
+  CircuitBreaker,
+  ToolPolicy,
+  ToolPolicyMode,
+  ToolRiskTier,
+  SimulateToolResult,
 } from './types';
 
 export class ApiError extends Error {
@@ -223,4 +230,101 @@ export async function lookupAction(key: string): Promise<{ action_id: string; st
   if (res.status === 404) throw new ApiError('No action is recorded yet. A request may still be in progress; do not assume it is safe to retry.', 404);
   if (!res.ok) throw new ApiError(await extractErrorMessage(res, 'Could not check the action outcome.'), res.status);
   return (await res.json()).action;
+}
+
+export async function fetchAgentOpsMetrics(): Promise<AgentOpsMetrics> {
+  const res = await apiFetch('/api/agentops/metrics');
+  if (!res.ok) throw new ApiError(await extractErrorMessage(res, 'Failed to fetch AgentOps metrics'), res.status);
+  return (await res.json()).metrics;
+}
+
+export async function fetchAgentOpsTraces(limit = 50): Promise<AgentTraceRecord[]> {
+  const res = await apiFetch(`/api/agentops/traces?limit=${encodeURIComponent(String(limit))}`);
+  if (!res.ok) throw new ApiError(await extractErrorMessage(res, 'Failed to fetch traces'), res.status);
+  return (await res.json()).traces;
+}
+
+export async function exportOtlpTraces(limit = 50): Promise<Record<string, unknown>> {
+  const res = await apiFetch(`/api/agentops/traces/export/otlp?limit=${encodeURIComponent(String(limit))}`);
+  if (!res.ok) throw new ApiError(await extractErrorMessage(res, 'Failed to export OTLP traces'), res.status);
+  return res.json();
+}
+
+export async function fetchToolPolicies(): Promise<ToolPolicy[]> {
+  const res = await apiFetch('/api/agentops/tools');
+  if (!res.ok) throw new ApiError(await extractErrorMessage(res, 'Failed to fetch tool policies'), res.status);
+  return (await res.json()).tools;
+}
+
+export async function upsertToolPolicy(
+  toolName: string,
+  payload: {
+    description: string;
+    risk_tier: ToolRiskTier;
+    mode: ToolPolicyMode;
+    max_calls_per_minute: number;
+    max_cost_micros_per_hour: number;
+    enabled: boolean;
+  },
+): Promise<ToolPolicy> {
+  const res = await apiFetch(`/api/agentops/tools/${encodeURIComponent(toolName)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new ApiError(await extractErrorMessage(res, 'Failed to save tool policy'), res.status);
+  return (await res.json()).tool;
+}
+
+export async function deleteToolPolicy(toolName: string): Promise<void> {
+  const res = await apiFetch(`/api/agentops/tools/${encodeURIComponent(toolName)}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) throw new ApiError(await extractErrorMessage(res, 'Failed to delete tool policy'), res.status);
+}
+
+export async function simulateToolCall(payload: {
+  tool: string;
+  agent_id: string;
+  arguments: Record<string, unknown>;
+  idempotency_key?: string;
+}): Promise<SimulateToolResult> {
+  const res = await apiFetch('/api/agentops/simulate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new ApiError(await extractErrorMessage(res, 'Failed to simulate tool call'), res.status);
+  return (await res.json()).result;
+}
+
+export async function tripCircuitBreaker(agentId: string, reason: string): Promise<CircuitBreaker> {
+  const res = await apiFetch(`/api/agentops/circuit-breakers/${encodeURIComponent(agentId)}/trip`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reason }),
+  });
+  if (!res.ok) throw new ApiError(await extractErrorMessage(res, 'Failed to trip circuit breaker'), res.status);
+  return (await res.json()).circuit_breaker;
+}
+
+export async function resetCircuitBreaker(agentId: string): Promise<CircuitBreaker> {
+  const res = await apiFetch(`/api/agentops/circuit-breakers/${encodeURIComponent(agentId)}/reset`, {
+    method: 'POST',
+  });
+  if (!res.ok) throw new ApiError(await extractErrorMessage(res, 'Failed to reset circuit breaker'), res.status);
+  return (await res.json()).circuit_breaker;
+}
+
+export async function updateCircuitBreaker(
+  agentId: string,
+  payload: { failure_threshold?: number; hourly_cost_limit_micros?: number },
+): Promise<CircuitBreaker> {
+  const res = await apiFetch(`/api/agentops/circuit-breakers/${encodeURIComponent(agentId)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new ApiError(await extractErrorMessage(res, 'Failed to update circuit breaker'), res.status);
+  return (await res.json()).circuit_breaker;
 }

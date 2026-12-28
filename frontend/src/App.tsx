@@ -25,6 +25,8 @@ import { PolicyManager } from './components/PolicyManager';
 import { AuditLedger } from './components/AuditLedger';
 import { SandboxViewer } from './components/SandboxViewer';
 import { EvaluationMatrix } from './components/EvaluationMatrix';
+import { ObservabilityConsole } from './components/ObservabilityConsole';
+import { ToolGateway } from './components/ToolGateway';
 import { MyRequests } from './components/MyRequests';
 import { loadMyRequests, saveMyRequests, type MyRequest } from './myRequests';
 import { orderFromLink, productFromLink } from './orderLink';
@@ -334,6 +336,17 @@ export function App() {
               <ApprovalDesk
                 pendingActions={pendingActions}
                 onActionDecided={loadAllData}
+              />
+            )}
+
+            {isAdmin && activeTab === 'observability' && (
+              <ObservabilityConsole />
+            )}
+
+            {isAdmin && activeTab === 'gateway' && (
+              <ToolGateway
+                onActionQueued={loadAllData}
+                onOpenApprovals={() => setActiveTab('approvals')}
               />
             )}
 

@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { ShieldCheck, RotateCcw, Activity, KeyRound, ClipboardCheck, ChartNoAxesColumn, Sliders, Wallet } from 'lucide-react';
+import { ShieldCheck, RotateCcw, Activity, KeyRound, ClipboardCheck, ChartNoAxesColumn, Sliders, Wallet, Boxes, Radar } from 'lucide-react';
 import type { PolicyConfig } from '../types';
 import { formatPolicyLimit } from '../policyMoney';
 
@@ -27,6 +27,8 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const tabs = [
     { id: 'approvals', label: 'Approvals', icon: ClipboardCheck, badge: pendingCount > 0 ? pendingCount : null },
+    { id: 'observability', label: 'Observability', icon: Radar, badge: null },
+    { id: 'gateway', label: 'Tool gateway', icon: Boxes, badge: null },
     { id: 'eval', label: 'Test results', icon: ChartNoAxesColumn, badge: null },
     { id: 'policy', label: 'Refund rules', icon: Sliders, badge: null },
     { id: 'audit', label: 'Activity', icon: Activity, badge: null },

@@ -84,12 +84,75 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     name TEXT PRIMARY KEY
 );
 
+CREATE TABLE IF NOT EXISTS tool_policies (
+    tool_name TEXT PRIMARY KEY,
+    description TEXT NOT NULL,
+    risk_tier TEXT NOT NULL CHECK (risk_tier IN ('low', 'medium', 'high', 'critical')),
+    mode TEXT NOT NULL CHECK (mode IN ('allow', 'approval_required', 'block')),
+    max_calls_per_minute INTEGER NOT NULL DEFAULT 30 CHECK (max_calls_per_minute > 0),
+    max_cost_micros_per_hour INTEGER NOT NULL DEFAULT 5000000 CHECK (max_cost_micros_per_hour > 0),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+    built_in INTEGER NOT NULL DEFAULT 0 CHECK (built_in IN (0, 1)),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS agent_traces (
+    trace_id TEXT PRIMARY KEY,
+    action_id TEXT,
+    tool_name TEXT NOT NULL,
+    agent_id TEXT NOT NULL DEFAULT 'support-agent',
+    provider TEXT NOT NULL,
+    model TEXT,
+    verdict TEXT NOT NULL,
+    latency_ms REAL NOT NULL,
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    estimated_cost_micros INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL,
+    error_code TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS trace_spans (
+    span_id TEXT PRIMARY KEY,
+    trace_id TEXT NOT NULL REFERENCES agent_traces(trace_id) ON DELETE CASCADE,
+    parent_span_id TEXT,
+    name TEXT NOT NULL,
+    status TEXT NOT NULL,
+    latency_ms REAL NOT NULL,
+    attributes TEXT NOT NULL DEFAULT '{}',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS circuit_breakers (
+    agent_id TEXT PRIMARY KEY,
+    state TEXT NOT NULL CHECK (state IN ('closed', 'open')) DEFAULT 'closed',
+    consecutive_failures INTEGER NOT NULL DEFAULT 0,
+    failure_threshold INTEGER NOT NULL DEFAULT 5 CHECK (failure_threshold > 0),
+    hourly_cost_limit_micros INTEGER NOT NULL DEFAULT 5000000 CHECK (hourly_cost_limit_micros > 0),
+    tripped_reason TEXT,
+    tripped_at TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE INDEX IF NOT EXISTS idx_refunds_order_id ON refunds(order_id);
 CREATE INDEX IF NOT EXISTS idx_refunds_idempotency ON refunds(idempotency_key);
 CREATE INDEX IF NOT EXISTS idx_pending_actions_status ON pending_actions(status);
 CREATE INDEX IF NOT EXISTS idx_audit_events_created ON audit_events(created_at);
 CREATE INDEX IF NOT EXISTS idx_task_scopes_order ON task_scopes(order_id);
+CREATE INDEX IF NOT EXISTS idx_agent_traces_created ON agent_traces(created_at);
+CREATE INDEX IF NOT EXISTS idx_agent_traces_tool ON agent_traces(tool_name);
+CREATE INDEX IF NOT EXISTS idx_trace_spans_trace ON trace_spans(trace_id);
 """
+
+DEFAULT_TOOL_POLICIES = [
+    ("refund_order", "Issue a BDT customer refund within policy thresholds and task scope", "high", "approval_required", 30, 5_000_000, 1, 1),
+    ("lookup_order", "Read scoped synthetic order status with masked payment destination", "low", "allow", 60, 5_000_000, 1, 1),
+    ("send_customer_email", "Send an outbound status or apology email to a customer", "medium", "approval_required", 20, 3_000_000, 1, 1),
+    ("update_crm_note", "Append an internal non-financial note to a support ticket", "low", "allow", 60, 2_000_000, 1, 1),
+    ("export_bulk_records", "Bulk export customer/order tables (blocked by default)", "critical", "block", 5, 1_000_000, 1, 1),
+]
 
 # The order code proves a customer owns the order. Seed codes are public on purpose: they are synthetic
 # demo receipts that demoWeb links carry. Orders added any other way get a random code.
@@ -254,4 +317,19 @@ def init_db(db_path: Optional[str] = None) -> sqlite3.Connection:
         if not conn.execute("SELECT 1 FROM schema_migrations WHERE name = 'seed_water_bottle'").fetchone():
             conn.execute(INSERT_ORDER_SQL + " ON CONFLICT(id) DO NOTHING", _WATER_BOTTLE_ORDER)
             conn.execute("INSERT INTO schema_migrations (name) VALUES ('seed_water_bottle')")
+        if not conn.execute("SELECT 1 FROM schema_migrations WHERE name = 'agentops_v2_registry'").fetchone():
+            conn.executemany(
+                """INSERT INTO tool_policies
+                   (tool_name, description, risk_tier, mode, max_calls_per_minute,
+                    max_cost_micros_per_hour, enabled, built_in)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(tool_name) DO NOTHING""",
+                DEFAULT_TOOL_POLICIES,
+            )
+            conn.execute(
+                """INSERT OR IGNORE INTO circuit_breakers
+                   (agent_id, state, consecutive_failures, failure_threshold, hourly_cost_limit_micros)
+                   VALUES ('support-agent', 'closed', 0, 5, 5000000)"""
+            )
+            conn.execute("INSERT INTO schema_migrations (name) VALUES ('agentops_v2_registry')")
     return conn

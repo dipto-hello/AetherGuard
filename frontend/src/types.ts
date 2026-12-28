@@ -147,3 +147,96 @@ export interface EvaluationReport {
   false_negative_rate: number | null;
   cases: EvaluationCase[];
 }
+
+export type ToolRiskTier = 'low' | 'medium' | 'high' | 'critical';
+export type ToolPolicyMode = 'allow' | 'approval_required' | 'block';
+
+export interface ToolPolicy {
+  tool_name: string;
+  description: string;
+  risk_tier: ToolRiskTier;
+  mode: ToolPolicyMode;
+  max_calls_per_minute: number;
+  max_cost_micros_per_hour: number;
+  enabled: boolean;
+  built_in: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface TraceSpan {
+  span_id: string;
+  trace_id: string;
+  parent_span_id: string | null;
+  name: string;
+  status: string;
+  latency_ms: number;
+  attributes: Record<string, unknown>;
+  created_at?: string;
+}
+
+export interface AgentTraceRecord {
+  trace_id: string;
+  action_id: string | null;
+  tool_name: string;
+  agent_id: string;
+  provider: string;
+  model: string | null;
+  verdict: string;
+  latency_ms: number;
+  input_tokens: number;
+  output_tokens: number;
+  estimated_cost_micros: number;
+  status: string;
+  error_code: string | null;
+  created_at: string;
+  spans: TraceSpan[];
+}
+
+export interface CircuitBreaker {
+  agent_id: string;
+  state: 'closed' | 'open';
+  consecutive_failures: number;
+  failure_threshold: number;
+  hourly_cost_limit_micros: number;
+  tripped_reason: string | null;
+  tripped_at: string | null;
+  updated_at?: string;
+}
+
+export interface ToolMetricsRow {
+  tool_name: string;
+  total_calls: number;
+  allowed: number;
+  approval_required: number;
+  blocked: number;
+  total_cost_micros: number;
+  avg_latency_ms: number;
+}
+
+export interface AgentOpsMetrics {
+  total_traces: number;
+  verdict_counts: Record<string, number>;
+  p50_latency_ms: number;
+  p95_latency_ms: number;
+  total_input_tokens: number;
+  total_output_tokens: number;
+  total_tokens: number;
+  total_cost_micros: number;
+  open_circuit_breakers: number;
+  by_tool: ToolMetricsRow[];
+  circuit_breakers: CircuitBreaker[];
+}
+
+export interface SimulateToolResult {
+  action_id: string;
+  tool: string;
+  agent_id: string;
+  verdict: 'ALLOWED' | 'APPROVAL_REQUIRED' | 'BLOCKED';
+  reason: string;
+  fingerprint: string;
+  executed: boolean;
+  pending_approval: boolean;
+  trace_id: string;
+  latency_ms: number;
+}

@@ -4,12 +4,19 @@ import asyncio
 import os
 import json
 import logging
+import time
 from typing import Dict, Any, Optional, Tuple
 from functools import partial
 import uuid
 
 from app.agent import knowledge, ollama
 from app.governance.boundary import GovernanceBoundary
+from app.observability.telemetry import (
+    check_circuit_breaker,
+    estimate_cost_micros,
+    record_breaker_outcome,
+    record_trace,
+)
 from app.sandbox.service import get_order, get_task_scope, DuplicateIdempotencyError
 from app.policy.models import TaskScope
 from app.governance.mcp_server import create_governed_mcp_server
@@ -307,6 +314,8 @@ class SupportAgent:
         Reads ticket, performs read-only order lookup, and dispatches proposed action
         through the Zero-Trust Governance Boundary.
         """
+        run_start = time.perf_counter()
+        agent_id = "support-agent"
         effective_key = api_key or self.api_key
         configured = ((self.provider == "ollama" and bool(self.ollama_model))
                       or (self.provider == "gemini" and bool(effective_key)))
@@ -315,11 +324,68 @@ class SupportAgent:
         propose = (self._parse_ticket_ollama if self.provider == "ollama"
                    else partial(self._parse_ticket_llm, api_key=effective_key))
 
+        # Circuit breaker guard before spending LLM tokens/quota.
+        try:
+            cb_reason = check_circuit_breaker(self.boundary.conn, agent_id, "refund_order")
+        except Exception:
+            cb_reason = None
+        if cb_reason:
+            total_ms = (time.perf_counter() - run_start) * 1000.0
+            trace_meta = None
+            try:
+                trace_meta = record_trace(
+                    self.boundary.conn,
+                    action_id=None,
+                    tool_name="refund_order",
+                    agent_id=agent_id,
+                    provider=self.provider,
+                    model=None,
+                    verdict="BLOCKED",
+                    latency_ms=total_ms,
+                    status="blocked",
+                    error_code="CIRCUIT_BREAKER_OPEN",
+                    spans=[
+                        {"name": "circuit_breaker_check", "status": "blocked", "latency_ms": total_ms, "attributes": {"agent_id": agent_id}},
+                    ],
+                )
+            except Exception:
+                pass
+            return {
+                "ticket_text": ticket_text,
+                "language": self._detect_language(ticket_text),
+                "agent_mode": "circuit_breaker_open",
+                "parsed_parameters": {"order_id": None, "currency": "BDT", "amount": 0, "destination": None, "language": self._detect_language(ticket_text)},
+                "order_state": None,
+                "proposed_tool": "refund_order",
+                "boundary_verdict": "BLOCKED",
+                "boundary_reason": cb_reason,
+                "executed": False,
+                "action_id": None,
+                "fingerprint": "",
+                "refund": None,
+                "pending_approval": False,
+                "transport": "circuit_breaker_short_circuit",
+                "claim_judgment": None,
+                "telemetry": trace_meta,
+                "pipeline_stages": [
+                    {
+                        "id": "stage_cb",
+                        "name": "Circuit Breaker Guard",
+                        "status": "blocked",
+                        "details": cb_reason,
+                    }
+                ],
+            }
+
         unclear_intent = False
         claim_judgment = None
         invalid_reason = None
+        judge_ms = 0.0
+        proposal_ms = 0.0
         if configured:
+            t_j = time.perf_counter()
             claim_judgment = await asyncio.to_thread(judge, ticket_text, evidence)
+            judge_ms = (time.perf_counter() - t_j) * 1000.0
             if claim_judgment["verdict"] == "invalid":
                 invalid_reason = "CLAIM_INVALID: " + claim_judgment["reason"]
         # An unsure claim still runs the proposal and rules, but anything the rules allow must wait for a human.
@@ -330,6 +396,7 @@ class SupportAgent:
                       "language": self._detect_language(ticket_text)}
             mode = "claim_invalid"
         elif configured:
+            t_p = time.perf_counter()
             try:
                 parsed = await asyncio.to_thread(propose, ticket_text)
                 mode = f"live_{self.provider}"
@@ -344,6 +411,8 @@ class SupportAgent:
                 parsed = {"order_id": None, "currency": "BDT", "amount": 0, "destination": None,
                           "language": self._detect_language(ticket_text), "error": "Model proposal unavailable"}
                 mode = "model_failure_fail_closed"
+            finally:
+                proposal_ms = (time.perf_counter() - t_p) * 1000.0
         else:
             parsed = {"order_id": None, "currency": "BDT", "amount": 0, "destination": None,
                       "language": self._detect_language(ticket_text)}
@@ -427,8 +496,10 @@ class SupportAgent:
             review_reason_override=review_reason_override,
             block_reason_override=block_reason_override,
         )
+        t_mcp = time.perf_counter()
         async with Client(server) as client:
             response = await client.call_tool(action_payload['tool'], tool_args)
+        mcp_ms = (time.perf_counter() - t_mcp) * 1000.0
         if response.is_error or not response.content:
             if response.content:
                 try:
@@ -530,6 +601,42 @@ class SupportAgent:
                 "masked_destination": masked_dest
             }
 
+        total_ms = (time.perf_counter() - run_start) * 1000.0
+        # Non-PII operational telemetry: never copies raw ticket text.
+        est_in_tokens = max(0, len(ticket_text) // 4) if configured else 0
+        est_out_tokens = 120 if mode in ("live_gemini", "live_ollama") else (40 if claim_judgment else 0)
+        model_used = parsed.get("model_used") or (self.ollama_model if self.provider == "ollama" else self.MODEL_PRIORITY_CHAIN[0])
+        telemetry_meta = None
+        try:
+            telemetry_meta = record_trace(
+                self.boundary.conn,
+                action_id=evaluation.get("action_id"),
+                tool_name=action_payload["tool"],
+                agent_id=agent_id,
+                provider=self.provider,
+                model=model_used if configured else None,
+                verdict=evaluation["verdict"],
+                latency_ms=total_ms,
+                input_tokens=est_in_tokens,
+                output_tokens=est_out_tokens,
+                estimated_cost_micros=estimate_cost_micros(self.provider, model_used, est_in_tokens, est_out_tokens),
+                status="ok" if evaluation["verdict"] != "BLOCKED" else "blocked",
+                error_code=mode if evaluation["verdict"] == "BLOCKED" else None,
+                spans=[
+                    {"name": "claim_judge", "status": "blocked" if invalid_reason else "ok", "latency_ms": judge_ms, "attributes": {"verdict": claim_judgment["verdict"] if claim_judgment else "skipped"}},
+                    {"name": "llm_proposal", "status": "ok" if mode in ("live_gemini", "live_ollama") else "skipped", "latency_ms": proposal_ms, "attributes": {"mode": mode}},
+                    {"name": "policy_firewall", "status": "blocked" if evaluation["verdict"] == "BLOCKED" else "ok", "latency_ms": mcp_ms, "attributes": {"verdict": evaluation["verdict"]}},
+                ],
+            )
+            record_breaker_outcome(
+                self.boundary.conn,
+                agent_id,
+                is_failure=(mode in ("model_failure_fail_closed", "invalid_model_output")),
+                reason=mode,
+            )
+        except Exception:
+            pass
+
         return {
             "ticket_text": ticket_text,
             "language": parsed["language"],
@@ -546,5 +653,6 @@ class SupportAgent:
             "pending_approval": evaluation.get("pending_approval", False),
             "transport": "mcp_in_memory",
             "claim_judgment": claim_judgment,
+            "telemetry": telemetry_meta,
             "pipeline_stages": pipeline_stages
         }
