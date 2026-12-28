@@ -53,6 +53,9 @@ export const Header: React.FC<HeaderProps> = ({
           <a href="/shop/orders.html" target="_blank" rel="noopener" className="user-link text-sm font-semibold">
             Demo shop orders
           </a>
+          <a href="#admin" className="user-link text-sm font-semibold">
+            Admin console
+          </a>
           {policy && formatPolicyLimit(policy.auto_allow_threshold) && (
             <span className="hidden md:inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1.5 text-sm text-emerald-800">
               <ShieldCheck className="w-4 h-4" aria-hidden="true" />
@@ -136,6 +139,15 @@ export const Header: React.FC<HeaderProps> = ({
             <div className="flex justify-between gap-2"><dt className="text-slate-400">Hard stop</dt><dd className="font-mono font-bold text-red-400">{formatLimit(policy.hard_ceiling_threshold)}</dd></div>
           </dl>
         )}
+      </div>
+
+      <div className="flex items-center justify-between gap-2 border-t border-borderSubtle px-4 py-2 text-xs">
+        <a href="/" className="text-slate-400 hover:text-white underline-offset-2 hover:underline">
+          Refund form
+        </a>
+        <a href="/shop/orders.html" target="_blank" rel="noopener" className="text-slate-400 hover:text-white underline-offset-2 hover:underline">
+          Demo shop
+        </a>
       </div>
 
       <div className="flex gap-2 border-t border-borderSubtle px-3 py-3 lg:px-4">

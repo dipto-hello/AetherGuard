@@ -15,6 +15,18 @@ AetherGuard is a general **AgentOps & Observability Gateway** with an end-to-end
 
 [Quick start](#quick-start) · [3-minute demo flow](#3-minute-demo-flow-deploy--trace--failure--controlled-recovery) · [AgentOps gateway](#agentops-gateway--observability) · [Comparison](#how-it-compares) · [Benchmark & business model](docs/AGENTOPS_BENCHMARK_AND_BUSINESS.md) · [Developer handover](docs/HANDOVER.md)
 
+## Live Demo
+
+All three views are served from the same deployment and linked directly from each header/footer:
+
+| View | URL | Access |
+| --- | --- | --- |
+| **Refund Center (Customer)** | https://aetherguard-2np7.onrender.com/ | Public (no password required; synthetic orders & receipt codes) |
+| **Admin Console (AgentOps, Observability & Approvals)** | https://aetherguard-2np7.onrender.com/#admin | Demo password: `admin` |
+| **Demo Shop (`Dokan Demo`)** | https://aetherguard-2np7.onrender.com/shop/ | Public (browse orders and click **Request refund**) |
+
+*(Free-tier Render services spin down when idle; first load may take 30–50 seconds, and restarts reseed synthetic data.)*
+
 ## How it works
 
 1. **Authorize a task.** The operator selects an order and grants a scope with the original refund destination, cumulative amount limit, and expiry. A customer names their order and the order code from their receipt; the server checks the code and derives the scope from the order record.
